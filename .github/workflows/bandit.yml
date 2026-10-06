@@ -1,0 +1,39 @@
+name: Bandit
+run-name: ${{ github.workflow }} - ${{ github.event.pull_request.title }}
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+    types:
+      - opened
+      - synchronize
+      - reopened
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  Code-Scanning:
+    name: Code Scanning
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7.3.0
+        with:
+          enable-cache: false
+          version: "latest"
+
+      - name: Install Bandit
+        run: uv sync --frozen --group lint
+
+      - name: Run Bandit
+        run: uv run --frozen --group lint bandit -r src tests -s B101

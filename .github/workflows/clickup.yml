@@ -1,0 +1,63 @@
+name: ClickUp
+run-name: ${{ github.workflow }} - ${{ github.event.pull_request.title }}
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, closed]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  update-task-status:
+    name: Update Task Status
+    runs-on: ubuntu-latest
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    env:
+      CLICKUP_TOKEN: ${{ secrets.CLICKUP_TOKEN }}
+      BRANCH: ${{ github.head_ref }}
+    steps:
+      - name: Extract ClickUp Task ID
+        id: extract
+        shell: bash
+        run: |
+          if [[ "$BRANCH" =~ ^CU-([a-zA-Z0-9]+)_ ]]; then
+            echo "task_id=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+            echo "ClickUp task: https://app.clickup.com/t/${BASH_REMATCH[1]}" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No ClickUp task ID found in branch: $BRANCH"
+          fi
+
+      - name: Validate ClickUp token
+        if: steps.extract.outputs.task_id != ''
+        run: |
+          if [[ -z "$CLICKUP_TOKEN" ]]; then
+            echo "::error::CLICKUP_TOKEN repository secret is not configured."
+            exit 1
+          fi
+
+      - name: Set status on PR open or update
+        if: steps.extract.outputs.task_id != '' && github.event.action != 'closed'
+        env:
+          TASK_ID: ${{ steps.extract.outputs.task_id }}
+        run: |
+          curl --fail-with-body --silent --show-error \
+            -X PUT "https://api.clickup.com/api/v2/task/$TASK_ID" \
+            -H "Authorization: $CLICKUP_TOKEN" \
+            -H "Content-Type: application/json" \
+            -d '{"status": "in review"}'
+
+      - name: Set status on PR merged
+        if: steps.extract.outputs.task_id != '' && github.event.action == 'closed' && github.event.pull_request.merged == true
+        env:
+          TASK_ID: ${{ steps.extract.outputs.task_id }}
+        run: |
+          curl --fail-with-body --silent --show-error \
+            -X PUT "https://api.clickup.com/api/v2/task/$TASK_ID" \
+            -H "Authorization: $CLICKUP_TOKEN" \
+            -H "Content-Type: application/json" \
+            -d '{"status": "complete"}'
