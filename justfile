@@ -8,7 +8,16 @@ setup:
     pnpm install --frozen-lockfile
 
 # Run all quality checks.
-check: lint security test
+check: lint security test frontend-check
+
+# Open the frontend design preview locally.
+dev:
+    pnpm dev
+
+# Check frontend types, production build, and filtering behavior.
+frontend-check:
+    pnpm build
+    pnpm test:frontend
 
 # Run Ruff lint and format checks.
 lint:
