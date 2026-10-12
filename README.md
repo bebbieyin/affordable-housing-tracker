@@ -2,7 +2,7 @@
 
 A React discovery dashboard and a standalone Python Azure Functions app.
 The HTTP API exposes health, confirmed-open listing, and project-detail endpoints. SQL migrations and
-observation persistence, the collector foundation, and the Rumah Selangorku and Residensi Wilayah collectors are
+observation persistence, the collector foundation, and the Rumah Selangorku Residensi Wilayah, and PR1MA Central Region collectors are
 implemented. The dashboard reads stored listings through the API. Other portal collectors and frontend publishing remain pending. Azure infrastructure is
 managed with Terraform.
 
@@ -578,18 +578,17 @@ use rebase and merge, then review a new deployment plan. Stop if it proposes
 database replacement or deletion. Application rollback will redeploy a known
 good code revision once the application deployment workflow exists.
 
-## PR1MA Central Region collection (permission pending)
+## PR1MA Central Region collection
 
-The prepared manual collector in `src/collectors/pr1ma.py` is limited to the
+The manual collector in `src/collectors/pr1ma.py` is limited to the
 three official Central Region territory panels. The frontend recognizes its
 `pr1ma` scheme code as PR1MA. It reuses existing SQL migrations and persistence.
-See [PR1MA source investigation](docs/sources/pr1ma.md) for the access restriction,
-conservative status meanings and outstanding acceptance checks.
+See [PR1MA source investigation](docs/sources/pr1ma.md) for dated source evidence,
+permission confirmation and conservative status meanings.
 
-**Obtain PR1MA's written reuse/linking permission before running or publishing
-this collector's data.** The current offline fixtures are synthetic; captured
-fixtures, permitted smoke verification and a live refresh are still pending.
-After permission and acceptance checks, configure SQL access as described above:
+The user confirmed PR1MA permission for this tracker on 13 October 2026. Dated
+captured fixtures and synthetic edge cases verify parsing without network access
+in normal tests. Configure SQL access as described above:
 
 ```sh
 just db-migrate

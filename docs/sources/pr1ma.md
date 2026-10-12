@@ -2,7 +2,7 @@
 
 Investigated **13 October 2026 (Asia/Kuala_Lumpur)** for
 [06 — Scrape PR1MA Homes → Central Region only](https://app.clickup.com/t/z8tj1hfjcb).
-**Task acceptance and live data syncing are pending written reuse permission.**
+The user confirmed PR1MA permission on 13 October 2026 in this task.
 
 ## Access prerequisite
 
@@ -10,9 +10,7 @@ The official [terms](https://www.pr1ma.my/terms-conditions), sections 3.11–3.1
 require prior written consent for linking and restrict redistribution and storage
 in another website or electronic retrieval system. An empty Disallow in
 [robots.txt](https://www.pr1ma.my/robots.txt) does not override these terms.
-Obtain and verify permission covering this tracker before running the collector,
-committing captured source fixtures or publishing PR1MA data/images/links.
-No PR1MA content has been imported into the application database by this change.
+The user confirmed permission for this tracker and authorized live collection.
 The collector is manual, with no HTTP handler, timer or scheduled activation.
 
 ## Inspected source structure
@@ -50,30 +48,37 @@ establish an application opening and remain unknown. Catalogue presence alone
 never establishes open status. Registration intent does not establish eligibility
 or approval for an applicant.
 
-## Verification and remaining acceptance work
+## Fixtures and verification
 
-`tests/fixtures/pr1ma/` contains invented examples matching the inspected markup,
-clearly identified as synthetic in metadata. They cover all three territories and
-out-of-scope cards, including a hypothetical Putrajaya project. They are not dated
-captures or production seed data. Tests cover scope, explicit and ambiguous
-status, missing fields, duplicate links, partial failures, access stops, stored
-rechecks, and frontend scheme/territory/map filters.
+`tests/fixtures/pr1ma/metadata.json` records dated official captures and expected
+facts, alongside explicitly synthetic edge cases. `live_central.html` preserves
+Central panels plus out-of-scope featured cards. It has seven Selangor projects,
+five Kuala Lumpur projects and an explicit empty Putrajaya result. The hypothetical
+Putrajaya project in `central.html` remains synthetic; it is never imported.
+There are no live Putrajaya detail fixtures because no projects are listed there.
 
-After reuse permission is verified:
+A permitted live smoke comparison at **2026-10-12 17:22 UTC** (13 October,
+01:22 MYT) fetched the Central catalogue and three details. Full parsed observations
+matched their sanitized saved fixtures exactly:
 
-1. Capture dated, sanitized catalogue/detail fixtures and metadata.
-2. Compare parser output with a small permitted live smoke check.
-3. Apply existing database migrations, run the manual Central collector and inspect
-   recorded outcomes and the API. Do not substitute fixture data for live records.
-4. Record evidence here before accepting task 06 or proceeding to task 07.
+| Project | Area | Application status | Starting price | Coordinates |
+| --- | --- | --- | --- | --- |
+| Bandar MADANI Bukit Jalil | Bukit Jalil, W.P. Kuala Lumpur | Open | Unknown | Unknown |
+| Residensi Bandar Bukit Mahkota | Kajang, Selangor | Unknown (Open for Sale) | RM250,857 | 2.883847, 101.795520 |
+| Residensi Cyberjaya 2 | Cyberjaya, Selangor | Closed (Fully Sold) | RM274,000 | 2.900651, 101.642143 |
 
-No new schema migration is required: the existing projects schema accepts source
-and scheme `pr1ma`, canonical URL identity, and all parsed optional fields.
+Scripts, forms, contacts, navigation, footer and marketing descriptions were
+removed. No public JSON feed/API was exposed in the inspected catalogue or
+sampled details; server-rendered HTML supplies the required facts. No pagination
+control exists in the current catalogue; all Central panels arrive together.
+The shared client checks robots policy, uses an identifiable user agent and
+paces requests; redirects, access denials and throttling stop collection.
 
-Local verification on 13 October 2026: `just check` passed 118 backend tests,
-including the dedicated `housing_test` SQL integration cases, and 10 frontend
-tests plus the production build. The migration runner confirmed
-`001_observations.sql` and `002_project_image.sql` on the local `housing` database.
-The local Functions API returned 130 confirmed-open existing listings and Vite
-served the dashboard. This confirms existing database/website connectivity;
-it is not evidence of a PR1MA live import. No Azure migration or deployment ran.
+Tests cover captured scope and facts, all three synthetic territory cases,
+explicit and ambiguous status, missing fields, duplicate links, partial failures,
+access stops, real SQL rechecks/failure preservation, and frontend scheme,
+territory and map/list filters. A URL rename will need an identity migration.
+
+No new schema migration is required: existing migrations 001 and 002 accept
+source/scheme `pr1ma`, canonical URL identity and all parsed optional fields.
+Collection is manual; scheduling and Telegram remain Phase 2.
