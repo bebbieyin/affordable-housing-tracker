@@ -15,7 +15,7 @@ import requests
 from bs4 import BeautifulSoup
 from mssql_python import Connection, Error, connect
 
-from collectors import rumah_selangorku
+from collectors import rumah_selangorku, rumawip
 from collectors.runner import CollectionResult, run_collections
 from database import apply_migrations
 from listings import get_project, list_projects
@@ -419,10 +419,15 @@ def test_public_listings(database: Connection) -> None:
             observation(),
             observation(source_project_id="unknown", application_status="unknown"),
             observation(source_project_id="closed", application_status="closed"),
+            observation(
+                source_project_id="upcoming",
+                application_status="upcoming",
+                name="Upcoming home",
+            ),
         ],
     )
     projects = list_projects(database)
-    assert len(projects) == 1
+    assert [project["application_status"] for project in projects] == ["open"]
     project = projects[0]
     assert project["application_status"] == "open"
     assert project["price_min"] == float(observation().price_min)
@@ -437,3 +442,61 @@ def test_public_listings(database: Connection) -> None:
     assert (
         get_project(database, project["project_id"])["application_status"] == "closed"
     )
+
+
+def test_rumawip_identity_rechecks_and_failures(
+    database: Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Real SQL keeps renamed projects unique and failed checks leave facts intact."""
+    fixtures = Path(__file__).parent / "fixtures" / "rumawip"
+    metadata = json.loads(fixtures.joinpath("metadata.json").read_text())
+    url = next(
+        record["source_url"]
+        for record in metadata["fixtures"]
+        if record["file"] == "open.html"
+    )
+    html = fixtures.joinpath("open.html").read_text()
+    first = rumawip.parse_project(html, url, CHECKED_AT)
+    monkeypatch.setattr(
+        rumawip, "collect_projects", Mock(return_value=CollectionResult((first,)))
+    )
+    run_collections(database, [("rumawip", rumawip.collect_projects)], COMMIT_SHA)
+    later = CHECKED_AT + timedelta(days=1)
+    renamed = rumawip.parse_project(
+        html.replace("RESIDENSI RADIUM EVARA", "RUMAWIP RADIUM EVARA"),
+        url + "?label=rumawip",
+        later,
+    )
+    monkeypatch.setattr(
+        rumawip, "collect_projects", Mock(return_value=CollectionResult((renamed,)))
+    )
+    run_collections(database, [("rumawip", rumawip.collect_projects)], COMMIT_SHA)
+    run_collections(database, [("rumawip", rumawip.collect_projects)], COMMIT_SHA)
+    rows = fetch_rows(
+        database,
+        "SELECT source, scheme, application_status, first_seen, last_seen "
+        "FROM dbo.projects",
+    )
+    assert rows == [
+        ("rumawip", "rumawip", "open", utc_timestamp(CHECKED_AT), utc_timestamp(later))
+    ]
+    assert len(fetch_rows(database, "SELECT history_id FROM dbo.project_history")) == 1
+    monkeypatch.setattr(
+        rumawip, "collect_projects", Mock(side_effect=requests.HTTPError("503"))
+    )
+    run_collections(database, [("rumawip", rumawip.collect_projects)], COMMIT_SHA)
+    assert (
+        fetch_rows(
+            database,
+            "SELECT source, scheme, application_status, first_seen, last_seen "
+            "FROM dbo.projects",
+        )
+        == rows
+    )
+    assert len(list_projects(database)) == 1
+    assert list_projects(database)[0]["locality"] == "Kepong"
+    assert fetch_rows(
+        database,
+        "SELECT status, observed_count FROM dbo.collection_runs "
+        "WHERE status = 'failed'",
+    ) == [("failed", 0)]

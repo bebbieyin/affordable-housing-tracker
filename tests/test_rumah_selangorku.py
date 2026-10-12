@@ -109,6 +109,16 @@ def test_catalogue_area_is_not_the_developer_address() -> None:
     assert "BANGI" not in (project.locality, project.district)
 
 
+def test_swapped_coordinates_remain_unknown() -> None:
+    """A latitude above 90 means the portal swapped the pair; do not guess."""
+    html = fixture("kmm_open").replace(
+        "q=2.8942760249777715,101.69852329182763", "q=101.52836,2.84859"
+    )
+    project = parse_project(html, KMM_URL, CHECKED_AT)
+    assert project.latitude is None
+    assert project.longitude is None
+
+
 def test_missing_fields_remain_unknown() -> None:
     """Never fill missing price or map coordinates from another listing."""
     soup = BeautifulSoup(fixture("kmm_open"), "html.parser")

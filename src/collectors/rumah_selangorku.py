@@ -21,6 +21,7 @@ SCHEMES = {
     "Komersial Mampu Milik": "komersial_mampu_milik",
 }
 CATEGORY_CODES = ("R01", "K01")
+MAX_LATITUDE = 90
 
 
 def project_url(href: str, source_url: str) -> str:
@@ -135,6 +136,9 @@ def parse_project(
         )
         if len(coordinates) == 2:  # noqa: PLR2004 - latitude, longitude
             latitude, longitude = (Decimal(value) for value in coordinates)
+            # Some portal entries are swapped (longitude first); never guess a fix.
+            if abs(latitude) > MAX_LATITUDE:
+                latitude = longitude = None
     hint = soup.select_one(".baki-unit-callout__hint")
     status = "unknown"
     if hint is not None and hint.get_text(" ", strip=True) == (

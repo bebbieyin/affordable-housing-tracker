@@ -7,6 +7,7 @@ import {
   formatCheckedAt,
   formatPrice,
   formatScheme,
+  formatStatus,
   latestCheckedAt,
   mapUrl,
 } from "./projects";
@@ -58,7 +59,7 @@ function ProjectCard({
         <Building style="sage" />
         <span className="open-label">
           <span />
-          Open for application
+          {formatStatus(project.application_status)}
         </span>
       </div>
       <div className="card-body">
@@ -69,7 +70,6 @@ function ProjectCard({
         </p>
         <div className="card-price">
           <div>
-            <span>Official price</span>
             <strong>
               {project.price_min !== null ? "From " : ""}
               {formatPrice(project.price_min)}
@@ -77,16 +77,8 @@ function ProjectCard({
           </div>
 
         </div>
-        <p>Last checked: {formatCheckedAt(project.last_seen)}</p>
-        <p>
-          <a href={project.source_url} target="_blank" rel="noreferrer">Official source ↗</a>
-        </p>
         <div className="card-footer">
-          <span>
-            {locationUrl ? (
-              <a href={locationUrl} target="_blank" rel="noreferrer">Map location ↗</a>
-            ) : "Location unavailable"}
-          </span>
+          <span>{locationUrl ? "" : "Location unavailable"}</span>
           <button
             onClick={() => onSelect(project)}
             aria-label={`View details for ${project.name}`}
@@ -138,7 +130,7 @@ function ProjectDetails({
           </div>
           <div>
             <dt>Application status</dt>
-            <dd>{project.application_status}</dd>
+            <dd>{formatStatus(project.application_status)}</dd>
           </div>
           <div>
             <dt>Application dates</dt>
@@ -167,9 +159,11 @@ function ProjectDetails({
         <a className="primary-button" href={project.application_url ?? project.source_url} target="_blank" rel="noreferrer">
           Visit official portal ↗
         </a>
-        <p>
-          <a href={project.source_url} target="_blank" rel="noreferrer">Official project source ↗</a>
-        </p>
+        {project.application_url !== null && project.application_url !== project.source_url && (
+          <p>
+            <a href={project.source_url} target="_blank" rel="noreferrer">Official project source ↗</a>
+          </p>
+        )}
       </div>
     </dialog>
   );
