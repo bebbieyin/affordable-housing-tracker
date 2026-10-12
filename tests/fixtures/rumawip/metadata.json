@@ -1,0 +1,110 @@
+{
+  "sanitization": "Main content only; removed forms, scripts, images, gallery, comments, inline image styles, modal and developer contact sections. Removed project marketing descriptions, specifications and gallery sections; kept factual fields and their surrounding markup.",
+  "fixtures": [
+    {
+      "file": "robots.txt",
+      "source_url": "https://residensiwilayah.jwp.gov.my/robots.txt",
+      "captured_at": "2026-10-12T16:07:54.156491+00:00",
+      "http_status": 200
+    },
+    {
+      "file": "list.html",
+      "source_url": "https://residensiwilayah.jwp.gov.my/projek",
+      "captured_at": "2026-10-12T16:03:57.013302+00:00"
+    },
+    {
+      "file": "page2.html",
+      "source_url": "https://residensiwilayah.jwp.gov.my/projek?page=2",
+      "captured_at": "2026-10-12T16:04:02.734850+00:00"
+    },
+    {
+      "file": "last.html",
+      "source_url": "https://residensiwilayah.jwp.gov.my/projek?page=10",
+      "captured_at": "2026-10-12T16:04:08.876316+00:00"
+    },
+    {
+      "file": "open.html",
+      "source_url": "https://residensiwilayah.jwp.gov.my/projek/SgXzLIpQvWW2ZbkFlMq2bxHuXMMgX1",
+      "captured_at": "2026-10-12T16:04:14.484417+00:00"
+    },
+    {
+      "file": "closed.html",
+      "source_url": "https://residensiwilayah.jwp.gov.my/projek/OexOepsxVC2tQfK3Esy6u6TX0aDwkM",
+      "captured_at": "2026-10-12T16:04:20.297794+00:00"
+    },
+    {
+      "file": "upcoming.html",
+      "source_url": "https://residensiwilayah.jwp.gov.my/projek/bgcyLMwMXdjfi5e4hZDS7f6ZTH0K5M",
+      "captured_at": "2026-10-12T16:04:26.231062+00:00"
+    },
+    {
+      "file": "range.html",
+      "source_url": "https://residensiwilayah.jwp.gov.my/projek/vXZyZyEXtWnuLTOKQ5KfQaJpWvviO3",
+      "captured_at": "2026-10-12T16:04:32.339245+00:00"
+    },
+    {
+      "file": "map_unavailable.html",
+      "source_url": "https://residensiwilayah.jwp.gov.my/projek/9vztNZdsXXZKOkCIfp6o9fvnJMxkom",
+      "captured_at": "2026-10-12T16:26:21.211119+00:00"
+    },
+    {
+      "file": "draft_list.html",
+      "source_url": "https://residensiwilayah.jwp.gov.my/projek?status=Draf&wilayah=all",
+      "captured_at": "2026-10-12T16:33:36.277726+00:00",
+      "note": "Official status filter value Draf is labelled Permohonan akan dibuka."
+    }
+  ],
+  "live_smoke": {
+    "catalogue_url": "https://residensiwilayah.jwp.gov.my/projek",
+    "catalogue_card_count": 9,
+    "next_page": "https://residensiwilayah.jwp.gov.my/projek?page=2",
+    "details": [
+      {
+        "source_url": "https://residensiwilayah.jwp.gov.my/projek/SgXzLIpQvWW2ZbkFlMq2bxHuXMMgX1",
+        "checked_at": "2026-10-12T16:07:48.008922+00:00",
+        "observation": {
+          "source_url": "https://residensiwilayah.jwp.gov.my/projek/SgXzLIpQvWW2ZbkFlMq2bxHuXMMgX1",
+          "name": "RESIDENSI RADIUM EVARA",
+          "scheme": "rumawip",
+          "observed_at": "2026-10-12 16:07:48.008922+00:00",
+          "source_project_id": "SgXzLIpQvWW2ZbkFlMq2bxHuXMMgX1",
+          "application_url": "https://residensiwilayah.jwp.gov.my/projek/SgXzLIpQvWW2ZbkFlMq2bxHuXMMgX1",
+          "state": "Kuala Lumpur",
+          "district": null,
+          "locality": "Kepong",
+          "application_status": "open",
+          "price_min": "299990.00",
+          "price_max": "299990.00",
+          "application_start": "2026-09-02",
+          "application_end": "2029-07-23",
+          "latitude": "3.229237",
+          "longitude": "101.647667"
+        },
+        "matches_fixture": true
+      },
+      {
+        "source_url": "https://residensiwilayah.jwp.gov.my/projek/OexOepsxVC2tQfK3Esy6u6TX0aDwkM",
+        "checked_at": "2026-10-12T16:07:54.280603+00:00",
+        "observation": {
+          "source_url": "https://residensiwilayah.jwp.gov.my/projek/OexOepsxVC2tQfK3Esy6u6TX0aDwkM",
+          "name": "RESIDENSI VISTA MELATI",
+          "scheme": "rumawip",
+          "observed_at": "2026-10-12 16:07:54.280603+00:00",
+          "source_project_id": "OexOepsxVC2tQfK3Esy6u6TX0aDwkM",
+          "application_url": "https://residensiwilayah.jwp.gov.my/projek/OexOepsxVC2tQfK3Esy6u6TX0aDwkM",
+          "state": "Kuala Lumpur",
+          "district": null,
+          "locality": "Wangsa Maju",
+          "application_status": "closed",
+          "price_min": "300000.00",
+          "price_max": "300000.00",
+          "application_start": "2025-07-21",
+          "application_end": "2026-08-15",
+          "latitude": "3.221599",
+          "longitude": "101.726651"
+        },
+        "matches_fixture": true
+      }
+    ]
+  }
+}

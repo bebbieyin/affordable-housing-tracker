@@ -2,7 +2,7 @@
 
 A React discovery dashboard and a standalone Python Azure Functions app.
 The HTTP API exposes health, confirmed-open listing, and project-detail endpoints. SQL migrations and
-observation persistence, the collector foundation, and the Rumah Selangorku collector are
+observation persistence, the collector foundation, and the Rumah Selangorku and Residensi Wilayah collectors are
 implemented. The dashboard reads stored listings through the API. Other portal collectors and frontend publishing remain pending. Azure infrastructure is
 managed with Terraform.
 
@@ -94,6 +94,17 @@ uv export --frozen --no-dev --no-hashes --no-emit-project --output-file src/requ
 type, build, and filter checks. SQL integration tests require a dedicated test
 database and otherwise skip locally. CI creates a local SQL Server container
 and runs them on pull requests and pushes to `main`.
+
+## Scraped sources
+
+Each collector reads only these official public pages. Add a row when a new
+collector is added.
+
+| Scheme | Collector | Pages scraped |
+| --- | --- | --- |
+| Rumah Selangorku | `rumah_selangorku.py` | Catalogue <https://ehartanah.lphs.gov.my/projects?projek_type=R01>, then each project's detail page `/projects/<id>` |
+| Komersial Mampu Milik | `rumah_selangorku.py` | Catalogue <https://ehartanah.lphs.gov.my/projects?projek_type=K01>, then each project's detail page `/projects/<id>` |
+| RUMAWIP / Residensi Wilayah | `rumawip.py` | Catalogue <https://residensiwilayah.jwp.gov.my/projek>, following pagination, then each project's detail page `/projek/<id>` |
 
 ## Collector foundation
 
@@ -300,6 +311,35 @@ SQL integration tests use the separate `housing_test` database through
 `SQL_TEST_CONNECTION_STRING`. Production collection has not been deployed or
 scheduled by this change; the daily timer and Telegram delivery belong to
 Phase 2.
+
+## RUMAWIP / Residensi Wilayah collection
+
+The [Residensi Wilayah source notes](docs/sources/rumawip.md) record verified
+status meanings, dated fixtures and the live smoke check. The collector uses
+one `rumawip` source/scheme and stable official project IDs for both names.
+Official draft/upcoming labels are stored as `upcoming` for history. The public
+dashboard shows only confirmed-open projects; upcoming, closed and unverified
+projects are excluded.
+It follows catalogue pagination and stores successful detail checks, official
+areas, price ranges, application dates and supplied coordinates. Failed checks
+preserve existing rows and their last successful check times.
+
+After applying migrations and configuring SQL access as above, run:
+
+```sh
+PYTHONPATH=src uv run --frozen python -m collectors.rumawip "$(git rev-parse HEAD)"
+```
+
+The command prints the collection run ID. Inspect `collection_runs` for its
+success/partial/failed outcome and source errors. It does not apply migrations
+or schedule collection. Offline tests:
+
+```sh
+uv run --frozen --group test pytest tests/test_rumawip.py
+```
+
+SQL persistence tests require the dedicated `housing_test` database through
+`SQL_TEST_CONNECTION_STRING`. No production refresh or deployment is included.
 
 ## ClickUp integration
 

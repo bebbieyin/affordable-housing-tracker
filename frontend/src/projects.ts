@@ -44,8 +44,19 @@ export function formatScheme(scheme: string): string {
   const labels: Record<string, string> = {
     rumah_selangorku: "Rumah Selangorku",
     komersial_mampu_milik: "Komersial Mampu Milik",
+    rumawip: "Residensi Wilayah",
   };
   return labels[scheme] ?? scheme;
+}
+
+export function formatStatus(status: Project["application_status"]): string {
+  const labels = {
+    open: "Open for application",
+    upcoming: "Upcoming — applications not open",
+    closed: "Applications closed",
+    unknown: "Application status unverified",
+  };
+  return labels[status];
 }
 
 export function formatPrice(price: number | null): string {
@@ -74,5 +85,5 @@ export function latestCheckedAt(projects: Project[]): string | null {
 export function mapUrl(project: Project): string | null {
   return project.latitude === null || project.longitude === null
     ? null
-    : `https://www.openstreetmap.org/?mlat=${project.latitude}&mlon=${project.longitude}#map=16/${project.latitude}/${project.longitude}`;
+    : `https://www.google.com/maps?q=${project.latitude},${project.longitude}`;
 }

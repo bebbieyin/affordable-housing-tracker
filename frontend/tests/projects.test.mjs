@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fetchProjects, filterProjects, formatArea, formatCheckedAt, formatPrice, latestCheckedAt, mapUrl } from "../src/projects.ts";
+import { fetchProjects, filterProjects, formatArea, formatCheckedAt, formatPrice, formatStatus, latestCheckedAt, mapUrl } from "../src/projects.ts";
 
 const project = {
   project_id: 1, name: "Test housing", scheme: "Rumah Selangorku",
@@ -31,7 +31,7 @@ test("map links use only supplied coordinates from filtered projects", () => {
   assert.equal(mapUrl(project), null);
   assert.equal(mapUrl({ ...project, latitude: 3 }), null);
   const located = { ...project, latitude: 3.1, longitude: 101.5 };
-  assert.match(mapUrl(located), /mlat=3.1&mlon=101.5/);
+  assert.match(mapUrl(located), /maps\?q=3.1,101.5/);
   assert.equal(filterProjects([located], "", "PR1MA", "").length, 0);
 });
 
@@ -61,4 +61,19 @@ test("collector scheme codes and uppercase states match dashboard filters", () =
   const official = { ...project, scheme: "rumah_selangorku", state: "SELANGOR" };
   assert.equal(filterProjects([official], "", "Rumah Selangorku", "Selangor").length, 1);
   assert.equal(filterProjects([{ ...official, scheme: "komersial_mampu_milik" }], "", "Komersial Mampu Milik", "Selangor").length, 1);
+});
+
+test("Residensi Wilayah collector results match scheme, area and map filters", () => {
+  const official = { ...project, scheme: "rumawip", state: "Kuala Lumpur", locality: "Kepong", latitude: 3.229237, longitude: 101.647667 };
+  const filtered = filterProjects([official, { ...official, project_id: 2, application_status: "closed" }], "Kepong", "Residensi Wilayah", "Kuala Lumpur");
+  assert.deepEqual(filtered.map(p => p.project_id), [1]);
+  assert.match(mapUrl(filtered[0]), /maps\?q=3.229237,101.647667/);
+});
+
+test("upcoming projects are excluded from list and map results", () => {
+  const upcoming = { ...project, project_id: 3, scheme: "rumawip", application_status: "upcoming", state: "Putrajaya", locality: "Putrajaya", latitude: 2.9395, longitude: 101.7106 };
+  const filtered = filterProjects([upcoming, { ...upcoming, project_id: 4, application_status: "unknown" }, { ...upcoming, project_id: 5, application_status: "closed" }], "Putrajaya", "Residensi Wilayah", "Putrajaya");
+  assert.deepEqual(filtered, []);
+  assert.equal(formatStatus(upcoming.application_status), "Upcoming — applications not open");
+  assert.equal(formatStatus("open"), "Open for application");
 });
