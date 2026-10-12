@@ -52,6 +52,8 @@ just dev-api     # Functions on localhost:7071
 just dev         # Frontend on 127.0.0.1:5173
 ```
 
+Or start all three in one terminal with `just local-run`; Ctrl+C stops them together.
+
 Check the backend with:
 
 ```bash
