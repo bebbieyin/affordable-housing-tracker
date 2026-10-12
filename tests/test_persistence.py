@@ -100,7 +100,8 @@ def test_migrations_are_repeatable(database: Connection) -> None:
     """Applying the same migration twice keeps one ledger record and all tables."""
     apply_migrations(database)
     assert fetch_rows(database, "SELECT name FROM dbo.schema_migrations") == [
-        ("001_observations.sql",)
+        ("001_observations.sql",),
+        ("002_project_image.sql",),
     ]
     assert len(fetch_rows(database, "SELECT name FROM sys.tables")) == 4  # noqa: PLR2004
 
