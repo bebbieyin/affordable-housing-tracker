@@ -1,6 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { filterProjects, formatPrice, projects } from "./projects";
+import {
+  fetchProjects,
+  filterProjects,
+  formatArea,
+  formatCheckedAt,
+  formatPrice,
+  formatScheme,
+  latestCheckedAt,
+  mapUrl,
+} from "./projects";
 import type { Project } from "./projects";
 import "./style.css";
 
@@ -42,30 +51,42 @@ function ProjectCard({
   project: Project;
   onSelect: (project: Project) => void;
 }) {
+  const locationUrl = mapUrl(project);
   return (
     <article className="project-card">
       <div className="art-wrap">
-        <Building style={project.style} />
+        <Building style="sage" />
         <span className="open-label">
           <span />
-          Open · demo
+          Open for application
         </span>
       </div>
       <div className="card-body">
-        <span className="scheme-label">{project.scheme}</span>
+        <span className="scheme-label">{formatScheme(project.scheme)}</span>
         <h3>{project.name}</h3>
         <p className="location">
-          ⌖ {project.locality} · {project.state}
+          ⌖ {formatArea(project)}
         </p>
         <div className="card-price">
           <div>
-            <span>Sample price</span>
-            <strong>{formatPrice(project.price)}</strong>
+            <span>Official price</span>
+            <strong>
+              {project.price_min !== null ? "From " : ""}
+              {formatPrice(project.price_min)}
+            </strong>
           </div>
 
         </div>
+        <p>Last checked: {formatCheckedAt(project.last_seen)}</p>
+        <p>
+          <a href={project.source_url} target="_blank" rel="noreferrer">Official source ↗</a>
+        </p>
         <div className="card-footer">
-          <span>Location unavailable</span>
+          <span>
+            {locationUrl ? (
+              <a href={locationUrl} target="_blank" rel="noreferrer">Map location ↗</a>
+            ) : "Location unavailable"}
+          </span>
           <button
             onClick={() => onSelect(project)}
             aria-label={`View details for ${project.name}`}
@@ -86,6 +107,7 @@ function ProjectDetails({
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const locationUrl = mapUrl(project);
   useEffect(() => {
     dialog.current?.showModal();
   }, []);
@@ -99,42 +121,55 @@ function ProjectDetails({
       <button className="close-button" onClick={onClose} autoFocus>
         Close ✕
       </button>
-      <Building style={project.style} />
+      <Building style="sage" />
       <div className="detail-content">
-        <span className="scheme-label">{project.scheme}</span>
+        <span className="scheme-label">{formatScheme(project.scheme)}</span>
         <h2 id="detail-title">{project.name}</h2>
         <p>
-          {project.locality} · {project.state}
+          {formatArea(project)}
         </p>
         <dl>
           <div>
-            <dt>Sample price</dt>
-            <dd>{formatPrice(project.price)}</dd>
+            <dt>Official price</dt>
+            <dd>
+              {project.price_min !== null ? "From " : ""}{formatPrice(project.price_min)}
+              {project.price_max !== null ? ` · Maximum ${formatPrice(project.price_max)}` : ""}
+            </dd>
           </div>
           <div>
             <dt>Application status</dt>
-            <dd>Open — simulated</dd>
+            <dd>{project.application_status}</dd>
           </div>
           <div>
             <dt>Application dates</dt>
-            <dd>Not provided</dd>
+            <dd>
+              Start: {project.application_start ?? "Not provided"}<br />
+              End: {project.application_end ?? "Not provided"}
+            </dd>
           </div>
           <div>
             <dt>Last successful check</dt>
-            <dd>Not collected — design preview</dd>
+            <dd>{formatCheckedAt(project.last_seen)}</dd>
           </div>
           <div>
             <dt>Map location</dt>
-            <dd>Unavailable</dd>
+            <dd>
+              {locationUrl ? (
+                <a href={locationUrl} target="_blank" rel="noreferrer">View official coordinates on map ↗</a>
+              ) : "Unavailable"}
+            </dd>
           </div>
         </dl>
         <p className="notice">
-          This is a fictional project for reviewing the design. There is no
-          official application link.
+          Availability reflects the last successful check. Confirm current details
+          and application requirements with the official portal.
         </p>
-        <button className="primary-button" onClick={onClose}>
-          Back to projects
-        </button>
+        <a className="primary-button" href={project.application_url ?? project.source_url} target="_blank" rel="noreferrer">
+          Visit official portal ↗
+        </a>
+        <p>
+          <a href={project.source_url} target="_blank" rel="noreferrer">Official project source ↗</a>
+        </p>
       </div>
     </dialog>
   );
@@ -147,12 +182,31 @@ function App() {
   const [state, setState] = useState("");
   const [view, setView] = useState("list");
   const [selected, setSelected] = useState<Project | null>(null);
-  const results = filterProjects(query, scheme, state);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    setError("");
+    fetchProjects(import.meta.env.VITE_API_URL ?? "http://localhost:7071/api", controller.signal)
+      .then(setProjects)
+      .catch(() => {
+        if (!controller.signal.aborted) setError("Listings are temporarily unavailable. Please try again.");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [attempt]);
+  const results = filterProjects(projects, query, scheme, state);
+  const lastUpdated = latestCheckedAt(projects);
 
   return (
     <>
       <div className="preview-banner">
-        Demo · Fictional homes, prices and statuses
+        Official portal listings · Confirm availability before applying
       </div>
       <header className="header">
         <a
@@ -226,8 +280,9 @@ function App() {
               </div>
               <div className="results-toolbar">
                 <p aria-live="polite">
-                  <strong>{results.length}</strong> sample{" "}
-                  {results.length === 1 ? "home" : "homes"}{" "}
+                  {loading ? "Checking stored listings…" : error ? "Listings unavailable" : (
+                    <><strong>{results.length}</strong> matching {results.length === 1 ? "home" : "homes"}</>
+                  )}
 
                 </p>
                 <div className="view-switch" aria-label="Results view">
@@ -257,7 +312,7 @@ function App() {
                   Clear filters ✕
                 </button>
               )}
-              {view === "map" && (
+              {view === "map" && !loading && !error && (
                 <section className="map-preview" aria-label="Area map">
                   <iframe
                     title={`Map of ${state || "the Klang Valley"}`}
@@ -265,15 +320,23 @@ function App() {
                     loading="lazy"
                   />
                   <p>
-                    {results.length} matching {results.length === 1 ? "home" : "homes"} below · Project locations unavailable.
+                    {results.length} matching {results.length === 1 ? "home" : "homes"} below · Area map · Use each project’s map link for its known location.
                   </p>
                 </section>
               )}
-              {results.length ? (
+              {loading ? (
+                <div className="empty-state" role="status">Loading housing projects…</div>
+              ) : error ? (
+                <div className="empty-state" role="alert">
+                  <h3>Unable to load homes</h3>
+                  <p>{error}</p>
+                  <button className="primary-button" onClick={() => setAttempt(attempt + 1)}>Try again</button>
+                </div>
+              ) : results.length ? (
                 <div className="project-grid">
                   {results.map((project) => (
                     <ProjectCard
-                      key={project.id}
+                      key={project.project_id}
                       project={project}
                       onSelect={setSelected}
                     />
@@ -282,8 +345,8 @@ function App() {
               ) : (
                 <div className="empty-state">
                   <span>⌕</span>
-                  <h3>No sample homes match your search</h3>
-                  <p>Try a different locality or choose another scheme.</p>
+                  <h3>No confirmed open homes match your search</h3>
+                  <p>Try different filters or check back after the next collection.</p>
                   <button
                     className="primary-button"
                     onClick={() => {
@@ -292,7 +355,7 @@ function App() {
                       setState("");
                     }}
                   >
-                    Show all sample homes
+                    Clear filters
                   </button>
                 </div>
               )}
@@ -344,7 +407,7 @@ function App() {
         </div>
 
         <span>
-          Demo · {projects.length} sample homes
+          {loading ? "Loading listings…" : error ? "Listings unavailable" : `${projects.length} confirmed open homes${lastUpdated ? ` · Last updated: ${formatCheckedAt(lastUpdated)}` : ""}`}
         </span>
       </footer>
       {selected && (

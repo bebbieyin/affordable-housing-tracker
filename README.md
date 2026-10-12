@@ -1,9 +1,9 @@
 # Affordable Housing Tracker
 
-A React frontend design prototype and a standalone Python Azure Functions app.
-The HTTP API currently exposes a health endpoint only. SQL migrations and
+A React discovery dashboard and a standalone Python Azure Functions app.
+The HTTP API exposes health, confirmed-open listing, and project-detail endpoints. SQL migrations and
 observation persistence, the collector foundation, and the Rumah Selangorku collector are
-implemented. Other portal collectors and frontend publishing remain pending. Azure infrastructure is
+implemented. The dashboard reads stored listings through the API. Other portal collectors and frontend publishing remain pending. Azure infrastructure is
 managed with Terraform.
 
 ## Development
@@ -35,7 +35,16 @@ Copy the secret-free settings example once:
 cp src/local.settings.json.example src/local.settings.json
 ```
 
-Start each process in a separate terminal, with storage running before the API:
+Before starting the dashboard, configure a SQL database, apply migrations, and
+run a collection. For local SQL Server, start its Docker container and set
+`Values.SQL_CONNECTION_STRING` in the ignored `src/local.settings.json`.
+The Functions host reads that setting automatically. Migration and collector
+CLI commands instead read the shell environment; set `SQL_CONNECTION_STRING`
+there when running those commands. Keep the local settings file private.
+Starting only `just dev` will show an unavailable-listings error because Vite
+does not start the API or database.
+
+Start each process in a separate terminal, with SQL and storage running before the API:
 
 ```bash
 just dev-storage # Azurite, installed by just setup
@@ -54,7 +63,20 @@ decorator model in `src/function_app.py`. Keep future collectors in separate
 modules; HTTP handlers will serve stored results rather than scrape portals.
 `just dev-api` uses the uv-managed Python environment. Local CORS allows the
 frontend at `http://127.0.0.1:5173` and `http://localhost:5173`.
-The frontend still uses fictional fixtures; it does not fetch backend listings.
+The frontend fetches stored confirmed-open projects from `GET /api/projects`.
+`GET /api/projects/{project_id}` returns an individual stored project, including
+projects whose status has changed; an unknown ID returns 404. Database outages
+return 503 rather than an empty list. Neither endpoint scrapes portals.
+Search (project name, locality, district, or state), scheme, and state filters
+run on the fetched listings in the frontend.
+
+Copy `frontend/.env.example` to `frontend/.env.local` to configure
+`VITE_API_URL`. It defaults to `http://localhost:7071/api` for local development.
+For a published build, set it to the standalone Functions HTTPS base URL,
+including `/api`, before running `pnpm build`. This URL is public; never put
+SQL credentials or Function admin keys in frontend variables.
+A configured SQL connection and a successful collection are required for real
+listings. The dashboard shows loading, empty, and retryable error states.
 
 `src/local.settings.json` and Azurite's `.azurite/` data are ignored by Git.
 The example uses Azurite's public development connection setting; no Azure
@@ -124,7 +146,7 @@ uv run --frozen --group test pytest tests/test_collectors.py
 Normal fixture tests perform no network requests. `just test-sql` also checks
 that the collector runner preserves unobserved projects during partial runs and
 continues after a failed source against a dedicated local SQL database.
-Collection runs manually; the public API still exposes only the health endpoint.
+Collection runs manually; the public API serves its stored results.
 
 ## Database and observation persistence
 
@@ -199,9 +221,9 @@ rows between cases. They verify repeat observations, historical changes,
 stable identity, failed/partial collections, unknown values, Unicode, and
 transaction rollback. Production test records are never inserted.
 
-## Frontend design preview
+## Frontend dashboard
 
-The prototype uses React, TypeScript, and Vite under `frontend/`. After
+The dashboard uses React, TypeScript, and Vite under `frontend/`. After
 `just setup`, run `just dev` and open the local URL printed by Vite
 (normally http://127.0.0.1:5173). Use Node.js 22.18+ for the frontend test runner.
 
@@ -209,13 +231,19 @@ Try searching by project name or locality, combining scheme and state filters,
 clearing filters, opening project details, switching to the map view, and reading
 the scheme guide. Resize the browser to review the mobile layout.
 
-All projects, prices, and application statuses are fictional design fixtures.
-No government portals are fetched and no applications can be submitted. The
-guide intentionally contains no unverified eligibility rules or application
-links. Sample projects have no coordinates; the map view shows no markers and
-keeps matching projects in the list. The interactive OpenStreetMap area map
-follows the state filter; it does not place markers for unknown project locations.
-Official guide sources will be added during Phase 1 implementation.
+Projects, status, prices, application dates, and check times come from stored
+official observations. Only confirmed-open projects appear in discovery;
+missing values remain unknown. Project details link to the official application
+URL when provided, otherwise to the official project page. Check times display
+in Malaysian time so users can assess the age of the observation.
+
+The guide still contains no unverified eligibility rules or application links.
+Official guide sources will be added during Phase 1 implementation. The existing
+OpenStreetMap area overview follows the state filter and does not plot project
+markers. Matching projects remain in the same filtered list in either view;
+projects with official coordinates link to their location on OpenStreetMap,
+and others indicate that their map location is unavailable. The map provider
+for a combined project-marker map remains undecided.
 
 `just frontend-check` checks TypeScript, builds into `frontend/dist/`, and tests
 search/filter behavior and missing prices. `just check` also includes these checks.
@@ -496,9 +524,9 @@ record the applied infrastructure revision.
 ### Application rollout and rollback
 
 Infrastructure and the initial SQL schema are provisioned. The Functions
-identity has table permissions. Frontend publishing, the frontend API client,
-and collector refresh remain pending; the prototype still uses fictional data.
-Use `api_url` for that future frontend client and keep database access in the
+identity has table permissions. Frontend publishing and the first production collector refresh remain pending.
+The listing/detail API and frontend client are implemented locally and still
+need application deployment. Set `VITE_API_URL` to `api_url` for the frontend build and keep database access in the
 backend. Run migrations from an approved path into the allowed subnet. Record
 the actual application commit separately when publishing code; the infrastructure
 SHA is not proof of an application deployment.
