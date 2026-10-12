@@ -8,6 +8,8 @@ azure-functions==2.3.0 ; python_full_version >= '3.13'
     # via affordable-housing-tracker
 azure-identity==1.26.0
     # via mssql-python
+beautifulsoup4==4.14.3
+    # via affordable-housing-tracker
 certifi==2026.7.22
     # via requests
 cffi==2.1.1 ; platform_python_implementation != 'PyPy'
@@ -39,12 +41,16 @@ pyjwt==2.15.1
     # via msal
 requests==2.34.2
     # via
+    #   affordable-housing-tracker
     #   azure-core
     #   msal
+soupsieve==3.0.2
+    # via beautifulsoup4
 typing-extensions==4.16.0
     # via
     #   azure-core
     #   azure-identity
+    #   beautifulsoup4
 urllib3==2.8.0
     # via requests
 werkzeug==3.1.9

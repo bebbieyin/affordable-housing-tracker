@@ -1,0 +1,22 @@
+{
+  "source": "lphs",
+  "source_url": "https://ehartanah.lphs.gov.my/index.php?opt=project_list",
+  "captured_at": "2026-10-12T12:04:31.317908+00:00",
+  "robots_url": "https://ehartanah.lphs.gov.my/robots.txt",
+  "sanitization": "One public project card retained. Image/download tokens, developer text, scripts, forms, cookies, and page chrome excluded. No applicant information retained.",
+  "expected": {
+    "project_urls": [
+      "https://ehartanah.lphs.gov.my/index.php/projects/Z9EpAevk"
+    ],
+    "name": "RESIDENSI CITRA (PENDAFTARAN LPHS)",
+    "area_text": "KLANG, KLANG, SELANGOR",
+    "application_status": "unknown",
+    "source_project_id": null,
+    "price_min": null,
+    "price_max": null,
+    "application_start": null,
+    "application_end": null,
+    "latitude": null,
+    "longitude": null
+  }
+}
