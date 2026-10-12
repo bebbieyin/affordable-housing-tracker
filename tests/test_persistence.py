@@ -18,6 +18,7 @@ from mssql_python import Connection, Error, connect
 from collectors import rumah_selangorku
 from collectors.runner import CollectionResult, run_collections
 from database import apply_migrations
+from listings import get_project, list_projects
 from persistence import ProjectObservation, persist_collection, utc_timestamp
 
 CHECKED_AT = datetime(2026, 10, 12, 1, tzinfo=UTC)
@@ -407,4 +408,32 @@ def test_rumah_selangorku_collector_persists_only_successful_details(
             "ORDER BY source_project_id",
         )
         == rows
+    )
+
+
+def test_public_listings(database: Connection) -> None:
+    """Discovery excludes ambiguous/closed projects and detail retains unknown facts."""
+    save_run(
+        database,
+        [
+            observation(),
+            observation(source_project_id="unknown", application_status="unknown"),
+            observation(source_project_id="closed", application_status="closed"),
+        ],
+    )
+    projects = list_projects(database)
+    assert len(projects) == 1
+    project = projects[0]
+    assert project["application_status"] == "open"
+    assert project["price_min"] == float(observation().price_min)
+    assert project["application_start"] == "2026-10-01"
+    assert project["last_seen"] == CHECKED_AT.isoformat()
+    assert project["locality"] is None
+    assert project["latitude"] is None
+    assert get_project(database, project["project_id"]) == project
+    assert get_project(database, -1) is None
+    save_run(database, [observation(application_status="closed")])
+    assert list_projects(database) == []
+    assert (
+        get_project(database, project["project_id"])["application_status"] == "closed"
     )

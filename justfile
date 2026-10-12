@@ -10,7 +10,7 @@ setup:
 # Run all quality checks.
 check: lint security test frontend-check
 
-# Open the frontend design preview locally.
+# Open the frontend dashboard locally.
 dev:
     pnpm dev
 

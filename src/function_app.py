@@ -1,6 +1,15 @@
 """HTTP entry point for the housing tracker API."""
 
+import json
+import logging
+
 import azure.functions as func
+from mssql_python import Error
+
+from database import connect_database
+from listings import get_project, list_projects
+
+logger = logging.getLogger(__name__)
 
 app = func.FunctionApp(http_auth_level=func.AuthLevel.ANONYMOUS)
 
@@ -9,3 +18,48 @@ app = func.FunctionApp(http_auth_level=func.AuthLevel.ANONYMOUS)
 def health(req: func.HttpRequest) -> func.HttpResponse:  # noqa: ARG001
     """Confirm that the API is running without accessing external services."""
     return func.HttpResponse('{"status": "ok"}', mimetype="application/json")
+
+
+@app.route(route="projects", methods=["GET"])
+def projects(req: func.HttpRequest) -> func.HttpResponse:  # noqa: ARG001
+    """Serve confirmed open listings from SQL."""
+    try:
+        connection = connect_database()
+        try:
+            result = list_projects(connection)
+        finally:
+            connection.close()
+    except (Error, KeyError):
+        logger.error("Project listing database unavailable")  # noqa: TRY400 - omit connection credentials
+        return func.HttpResponse(
+            '{"error": "Listings are temporarily unavailable"}',
+            status_code=503,
+            mimetype="application/json",
+        )
+    return func.HttpResponse(json.dumps(result), mimetype="application/json")
+
+
+@app.route(route="projects/{project_id:long}", methods=["GET"])
+def project_detail(req: func.HttpRequest) -> func.HttpResponse:
+    """Serve the latest stored facts for an individual project."""
+    project_id = int(req.route_params["project_id"])
+    try:
+        connection = connect_database()
+        try:
+            result = get_project(connection, project_id)
+        finally:
+            connection.close()
+    except (Error, KeyError):
+        logger.error("Project detail database unavailable")  # noqa: TRY400 - omit connection credentials
+        return func.HttpResponse(
+            '{"error": "Project details are temporarily unavailable"}',
+            status_code=503,
+            mimetype="application/json",
+        )
+    if result is None:
+        return func.HttpResponse(
+            '{"error": "Project not found"}',
+            status_code=404,
+            mimetype="application/json",
+        )
+    return func.HttpResponse(json.dumps(result), mimetype="application/json")

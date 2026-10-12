@@ -1,19 +1,64 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { filterProjects, formatPrice, projects } from "../src/projects.ts";
+import { fetchProjects, filterProjects, formatArea, formatCheckedAt, formatPrice, latestCheckedAt, mapUrl } from "../src/projects.ts";
 
-test("search combines with scheme and area filters", () => {
-  assert.deepEqual(
-    filterProjects("  SHAH ALAM ", "Rumah Selangorku", "Selangor").map(
-      (project) => project.id,
-    ),
-    [1],
-  );
-  assert.deepEqual(filterProjects("Kajang", "PR1MA", "Selangor"), []);
+const project = {
+  project_id: 1, name: "Test housing", scheme: "Rumah Selangorku",
+  state: "Selangor", district: "Petaling", locality: "Shah Alam",
+  application_status: "open", source_url: "https://official.example/1",
+  application_url: null, price_min: 250000, price_max: null,
+  application_start: null, application_end: null, latitude: null,
+  longitude: null, last_seen: "2026-10-12T01:00:00+00:00",
+};
+const projects = [project, { ...project, project_id: 2, application_status: "unknown" }];
+
+test("search combines scheme and area filters and excludes unconfirmed openings", () => {
+  assert.deepEqual(filterProjects(projects, "  PETALING ", "Rumah Selangorku", "Selangor").map(p => p.project_id), [1]);
+  assert.deepEqual(filterProjects(projects, "Shah Alam", "PR1MA", "Selangor"), []);
+  assert.deepEqual(filterProjects(projects, "", "", "W.P. Kuala Lumpur"), []);
+  assert.equal(filterProjects(projects, "", "", "").length, 1);
 });
 
-test("cleared filters include all sample projects and missing prices stay unknown", () => {
-  assert.equal(filterProjects("", "", "").length, projects.length);
+test("unknown prices and areas are kept unknown and zero prices are preserved", () => {
   assert.equal(formatPrice(null), "Not provided");
+  assert.equal(formatPrice(0), "RM 0");
   assert.equal(formatPrice(250000), "RM 250,000");
+  assert.equal(formatArea({ ...project, locality: null, district: null, state: null }), "Area not provided");
+  assert.equal(formatArea({ ...project, locality: "Petaling" }), "Petaling · Selangor");
+});
+
+test("map links use only supplied coordinates from filtered projects", () => {
+  assert.equal(mapUrl(project), null);
+  assert.equal(mapUrl({ ...project, latitude: 3 }), null);
+  const located = { ...project, latitude: 3.1, longitude: 101.5 };
+  assert.match(mapUrl(located), /mlat=3.1&mlon=101.5/);
+  assert.equal(filterProjects([located], "", "PR1MA", "").length, 0);
+});
+
+test("check times are displayed in Malaysian time", () => {
+  assert.match(formatCheckedAt(project.last_seen), /9:00:00/);
+  assert.match(formatCheckedAt(project.last_seen), /MYT$/);
+});
+
+test("latest check time is the newest last_seen, or null with no projects", () => {
+  const newer = { ...project, last_seen: "2026-10-13T01:00:00+00:00" };
+  assert.equal(latestCheckedAt([project, newer, project]), newer.last_seen);
+  assert.equal(latestCheckedAt([]), null);
+});
+
+test("API client uses the standalone endpoint and reports unavailable responses", async (t) => {
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(url, "https://functions.example/api/projects");
+    assert.ok(options.signal instanceof AbortSignal);
+    return new Response(JSON.stringify([project]));
+  });
+  assert.deepEqual(await fetchProjects("https://functions.example/api/", new AbortController().signal), [project]);
+  t.mock.method(globalThis, "fetch", async () => new Response("unavailable", { status: 503 }));
+  await assert.rejects(fetchProjects("https://functions.example/api", new AbortController().signal), /temporarily unavailable/);
+});
+
+test("collector scheme codes and uppercase states match dashboard filters", () => {
+  const official = { ...project, scheme: "rumah_selangorku", state: "SELANGOR" };
+  assert.equal(filterProjects([official], "", "Rumah Selangorku", "Selangor").length, 1);
+  assert.equal(filterProjects([{ ...official, scheme: "komersial_mampu_milik" }], "", "Komersial Mampu Milik", "Selangor").length, 1);
 });

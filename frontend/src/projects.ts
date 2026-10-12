@@ -1,72 +1,30 @@
 export type Project = {
-  id: number;
+  project_id: number;
   name: string;
   scheme: string;
-  state: string;
-  locality: string;
-  price: number | null;
-  style: string;
+  state: string | null;
+  district: string | null;
+  locality: string | null;
+  application_status: "open" | "closed" | "upcoming" | "unknown";
+  source_url: string;
+  application_url: string | null;
+  price_min: number | null;
+  price_max: number | null;
+  application_start: string | null;
+  application_end: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  last_seen: string;
 };
 
-// Fictional design fixtures, not collected listings or verified locations.
-export const projects: Project[] = [
-  {
-    id: 1,
-    name: "Sample: Taman Seri Embun",
-    scheme: "Rumah Selangorku",
-    state: "Selangor",
-    locality: "Shah Alam",
-    price: 250000,
-    style: "sage",
-  },
-  {
-    id: 2,
-    name: "Sample: Residensi Kota Hijau",
-    scheme: "Residensi Wilayah",
-    state: "W.P. Kuala Lumpur",
-    locality: "Kuala Lumpur",
-    price: 300000,
-    style: "sand",
-  },
-  {
-    id: 3,
-    name: "Sample: Harmoni Putrajaya",
-    scheme: "PR1MA",
-    state: "W.P. Putrajaya",
-    locality: "Putrajaya",
-    price: 280000,
-    style: "blue",
-  },
-  {
-    id: 4,
-    name: "Sample: Residensi Suria",
-    scheme: "Residensi Madani",
-    state: "W.P. Kuala Lumpur",
-    locality: "Kuala Lumpur",
-    price: null,
-    style: "rose",
-  },
-  {
-    id: 5,
-    name: "Sample: Pangsapuri Angsana",
-    scheme: "Rumah Selangorku",
-    state: "Selangor",
-    locality: "Kajang",
-    price: 200000,
-    style: "sand",
-  },
-  {
-    id: 6,
-    name: "Sample: Seri Mutiara",
-    scheme: "Komersial Mampu Milik",
-    state: "Selangor",
-    locality: "Petaling Jaya",
-    price: null,
-    style: "sage",
-  },
-];
+export async function fetchProjects(apiUrl: string, signal: AbortSignal): Promise<Project[]> {
+  const response = await fetch(`${apiUrl.replace(/\/$/, "")}/projects`, { signal });
+  if (!response.ok) throw new Error("Listings are temporarily unavailable. Please try again.");
+  return response.json();
+}
 
 export function filterProjects(
+  projects: Project[],
   query: string,
   scheme: string,
   state: string,
@@ -74,14 +32,47 @@ export function filterProjects(
   const search = query.trim().toLowerCase();
   return projects.filter(
     (project) =>
-      (!scheme || project.scheme === scheme) &&
-      (!state || project.state === state) &&
-      `${project.name} ${project.locality}`.toLowerCase().includes(search),
+      project.application_status === "open" &&
+      (!scheme || formatScheme(project.scheme) === scheme) &&
+      (!state || project.state?.toLowerCase() === state.toLowerCase()) &&
+      [project.name, project.locality, project.district, project.state]
+        .filter(Boolean).join(" ").toLowerCase().includes(search),
   );
+}
+
+export function formatScheme(scheme: string): string {
+  const labels: Record<string, string> = {
+    rumah_selangorku: "Rumah Selangorku",
+    komersial_mampu_milik: "Komersial Mampu Milik",
+  };
+  return labels[scheme] ?? scheme;
 }
 
 export function formatPrice(price: number | null): string {
   return price === null
     ? "Not provided"
     : `RM ${price.toLocaleString("en-MY")}`;
+}
+
+export function formatArea(project: Project): string {
+  return [...new Set([project.locality, project.district, project.state].filter(Boolean))]
+    .join(" · ") || "Area not provided";
+}
+
+export function formatCheckedAt(value: string): string {
+  return new Date(value).toLocaleString("en-MY", { timeZone: "Asia/Kuala_Lumpur" }) + " MYT";
+}
+
+export function latestCheckedAt(projects: Project[]): string | null {
+  return projects.reduce<string | null>(
+    (latest, project) =>
+      latest === null || new Date(project.last_seen) > new Date(latest) ? project.last_seen : latest,
+    null,
+  );
+}
+
+export function mapUrl(project: Project): string | null {
+  return project.latitude === null || project.longitude === null
+    ? null
+    : `https://www.openstreetmap.org/?mlat=${project.latitude}&mlon=${project.longitude}#map=16/${project.latitude}/${project.longitude}`;
 }
