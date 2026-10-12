@@ -38,5 +38,43 @@ jobs:
       - name: Install dependencies
         run: uv sync --frozen --group test
 
+      - name: Start local SQL test server
+        run: |
+          sql_test_password="$(openssl rand -hex 24)Aa1!"
+          echo "::add-mask::$sql_test_password"
+          docker run --detach --name aht-sql-test \
+            --publish 127.0.0.1:14333:1433 \
+            --env ACCEPT_EULA=Y --env MSSQL_PID=Developer \
+            --env "MSSQL_SA_PASSWORD=$sql_test_password" \
+            mcr.microsoft.com/mssql/server:2022-latest
+          printf 'SQL_TEST_CONNECTION_STRING=Server=localhost,14333;Database=housing_test;UID=sa;PWD=%s;Encrypt=yes;TrustServerCertificate=yes\n' \
+            "$sql_test_password" >> "$GITHUB_ENV"
+
+      - name: Create test database
+        run: |
+          uv run --frozen python - <<'PY'
+          import os
+          import time
+          from mssql_python import Error, connect
+
+          configuration = os.environ["SQL_TEST_CONNECTION_STRING"].replace(
+              "Database=housing_test", "Database=master"
+          )
+          for attempt in range(30):
+              try:
+                  connection = connect(configuration, autocommit=True, timeout=2)
+                  break
+              except Error:
+                  if attempt == 29:
+                      raise
+                  time.sleep(2)
+          connection.cursor().execute("CREATE DATABASE housing_test")
+          connection.close()
+          PY
+
       - name: Run pytest
         run: uv run --frozen --group test pytest
+
+      - name: Remove local SQL test server
+        if: always()
+        run: docker rm --force aht-sql-test

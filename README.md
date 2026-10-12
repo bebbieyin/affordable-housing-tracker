@@ -1,9 +1,9 @@
 # Affordable Housing Tracker
 
 A React frontend design prototype and a standalone Python Azure Functions app.
-The backend currently exposes a health endpoint only. Collectors, database
-integration, and application deployment have not been added yet. Terraform
-configuration is available for the Azure infrastructure.
+The HTTP API currently exposes a health endpoint only. SQL migrations and
+observation persistence are implemented; collectors and application publishing
+are still pending. Azure infrastructure is managed with Terraform.
 
 ## Development
 
@@ -67,9 +67,83 @@ changing runtime dependencies, regenerate the Functions requirements file:
 uv export --frozen --no-dev --no-hashes --no-emit-project --output-file src/requirements.txt
 ```
 
-`just check` runs backend lint, security checks, and health endpoint/trigger
-tests, followed by frontend type, build, and filter checks. CI runs the same
-checks on pull requests and pushes to `main`.
+`just check` runs backend lint, security checks, and tests, followed by frontend
+type, build, and filter checks. SQL integration tests require a dedicated test
+database and otherwise skip locally. CI creates a local SQL Server container
+and runs them on pull requests and pushes to `main`.
+
+## Database and observation persistence
+
+`src/migrations/` contains numbered Azure SQL / SQL Server migrations.
+`just db-migrate` applies new files in one transaction and records their names,
+SHA-256 checksums, and UTC application times in `schema_migrations`. Applied
+files are immutable; add a new migration rather than changing an old one.
+Run one administrator migration process at a time.
+
+The schema stores:
+
+- `projects`: stable source identity, official links, scheme, area, application
+  status, optional official prices/dates/coordinates, and first/last observation.
+- `project_history`: previous and current values when an observed project changes.
+- `collection_runs`: source, start/end times, success/partial/failure, successful
+  observation count, collection error, and the deployed application commit SHA.
+
+`src/persistence.py` accepts normalized `ProjectObservation` values. Identity
+uses the source plus official project ID, or a SHA-256 hash of the exact stable
+source URL when no ID exists. Collectors must supply the canonical project URL,
+not a search URL or tracking link. Changing a fallback URL or later switching to
+an official ID requires an explicit identity migration to avoid a duplicate.
+
+Only successfully observed projects are updated. A partial run stores its
+successful observations and leaves other projects alone; a failed run records
+its error without updating projects. Absence never implies closure. Repeated
+unchanged observations update `last_seen` without adding history. Missing source
+values stay unknown. All input timestamps must include their time zone and are
+stored in UTC. Collectors should send observations in chronological order, use
+cents for prices, and normalize coordinates to six decimal places.
+Each collection is transactional; a write failure rolls back the whole run.
+A resumed serverless SQL database can reject its first connection temporarily;
+callers must retry before treating that as a collection failure.
+
+Connections use Microsoft's
+[mssql-python driver](https://learn.microsoft.com/en-us/sql/connect/python/mssql-python/python-sql-driver-mssql-python-quickstart).
+On Azure, `SQL_SERVER`, `SQL_DATABASE`, and `AZURE_CLIENT_ID` select the configured
+user-assigned managed identity, with TLS certificate verification enabled.
+For local development or an administrator migration, set `SQL_CONNECTION_STRING`
+in your shell or ignored local settings. Never put it in frontend configuration.
+A signed-in administrator can use:
+
+```bash
+export AZURE_CONFIG_DIR="$PWD/.azure/cli"
+export SQL_CONNECTION_STRING="Server=sql-aht-yin001.database.windows.net;Database=housing;Encrypt=yes;TrustServerCertificate=no;Authentication=ActiveDirectoryDefault"
+just db-migrate
+```
+
+SQL networking allows the Functions subnet. For an administrator outside that
+subnet, temporarily declare an `azurerm_mssql_firewall_rule` in ignored
+`infra/operator.local.tf` for that administrator's exact public IPv4 address.
+Review and apply its Terraform plan, run migrations, then remove that file and
+apply the removal plan. Never add an all-Azure or unrestricted IP rule.
+
+As the Entra SQL administrator, create the Functions database user with
+`CREATE USER [id-aht-yin001-functions] FROM EXTERNAL PROVIDER`. Grant only
+`SELECT, INSERT, UPDATE` on `dbo.projects` and `SELECT, INSERT` on
+`dbo.collection_runs` and `dbo.project_history`. The application identity needs
+no schema-changing or deletion permission. Use the deployed identity name if
+the suffix changes.
+
+For integration tests, use a separate SQL Server Developer container/database
+named `housing_test`. Generate a local-only password; bind its port to localhost.
+Set `SQL_TEST_CONNECTION_STRING` to that database's connection string, then run:
+
+```bash
+just test-sql
+```
+
+Tests apply migrations to the test database and clear its project/run/history
+rows between cases. They verify repeat observations, historical changes,
+stable identity, failed/partial collections, unknown values, Unicode, and
+transaction rollback. Production test records are never inserted.
 
 ## Frontend design preview
 
@@ -148,9 +222,11 @@ Fork pull requests do not update ClickUp because repository secrets are unavaila
 
 ## Deployment
 
-No production resources are provisioned by this scaffold. The intended targets
-are Azure Static Web Apps Free for the frontend and a standalone Azure Functions
-Flex Consumption app for the backend, with Azure SQL for stored listings.
+Production infrastructure was provisioned on 12 October 2026 in
+`rg-affordable-housing-prod`, with Terraform state in
+`rg-affordable-housing-tfstate`. Hosting uses Azure Static Web Apps Free and a
+standalone Azure Functions Flex Consumption app, with Azure SQL for stored listings.
+The backend health endpoint is deployed. Frontend publishing remains pending.
 The frontend will call the Functions HTTPS endpoint directly, with CORS for the
 frontend origin.
 
@@ -173,11 +249,12 @@ just infra-check
 
 This checks formatting, both configurations, a mocked architecture plan, and
 Checkov security policies. It does not contact Azure or create resources. Keep
-both `.terraform.lock.hcl` files committed. `just check` remains the application
+both `.terraform.lock.hcl` files committed. AzureRM can need a second plan on a
+fresh deployment once the Static Web App hostname is known for CORS. `just check` remains the application
 check; Terraform checks run separately in CI.
 
-`.azure/infrastructure-plan.json` records the draft architecture and remaining
-deployment checks. The Terraform files are authoritative; this design summary
+`.azure/infrastructure-plan.json` records the architecture and deployment status.
+The Terraform files are authoritative; this design summary
 is not a live Terraform plan or deployment approval.
 
 The configuration includes:
@@ -236,8 +313,9 @@ pricing must be confirmed before applying the live plan.
 The same API lists Log Analytics ingestion at USD 2.99/GB after the applicable
 5 GB monthly free tier. The 0.1 GB/day configured cap is approximately 3.1 GB
 over a 31-day month, but ingestion overshoot and shared grants can still produce
-charges. Free SQL slots and regional quota have not yet been confirmed for the
-target subscription; deployment remains pending those checks and cost approval.
+charges. The deployed database confirms `useFreeLimit=true` and
+`freeLimitExhaustionBehavior=AutoPause`. The user approved potential charges and
+free-limit pauses before provisioning; the Flex app was accepted in Southeast Asia.
 
 ### Bootstrap and remote state
 
@@ -334,9 +412,9 @@ record the applied infrastructure revision.
 
 ### Application rollout and rollback
 
-This setup provisions infrastructure only. Application publishing, the frontend
-API client, database migrations, database grants for the Functions identity,
-and collector refresh are later work; the prototype still uses fictional data.
+Infrastructure and the initial SQL schema are provisioned. The Functions
+identity has table permissions. Frontend publishing, the frontend API client,
+and collector refresh remain pending; the prototype still uses fictional data.
 Use `api_url` for that future frontend client and keep database access in the
 backend. Run migrations from an approved path into the allowed subnet. Record
 the actual application commit separately when publishing code; the infrastructure

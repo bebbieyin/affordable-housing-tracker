@@ -1,0 +1,146 @@
+"""Store successful official observations without inferring closure from absence."""
+
+import hashlib
+import json
+from collections.abc import Sequence
+from dataclasses import asdict, dataclass
+from datetime import UTC, date, datetime
+from decimal import Decimal
+from typing import Literal
+from uuid import uuid4
+
+from mssql_python import Connection, Cursor
+
+
+@dataclass(frozen=True, kw_only=True)
+class ProjectObservation:
+    """Normalized source-backed values; missing values remain unknown."""
+
+    source_url: str
+    name: str
+    scheme: str
+    observed_at: datetime
+    source_project_id: str | None = None
+    application_url: str | None = None
+    state: str | None = None
+    district: str | None = None
+    locality: str | None = None
+    application_status: Literal["open", "closed", "upcoming", "unknown"] = "unknown"
+    price_min: Decimal | None = None
+    price_max: Decimal | None = None
+    application_start: date | None = None
+    application_end: date | None = None
+    latitude: Decimal | None = None
+    longitude: Decimal | None = None
+
+
+PROJECT_COLUMNS = tuple(
+    name for name in ProjectObservation.__dataclass_fields__ if name != "observed_at"
+)
+# Column names come only from the fixed dataclass, never from portal/user input.
+SELECT_PROJECT = (
+    f"SELECT project_id, {', '.join(PROJECT_COLUMNS)} "  # nosec B608 # noqa: S608
+    "FROM dbo.projects WITH (UPDLOCK, HOLDLOCK) WHERE source = ? AND identity_key = ?"
+)
+INSERT_PROJECT = (
+    "INSERT dbo.projects (source, identity_key, "  # nosec B608 # noqa: S608
+    f"{', '.join(PROJECT_COLUMNS)}, first_seen, last_seen, last_run_id) "
+    f"VALUES (?, ?, {', '.join('?' for _ in PROJECT_COLUMNS)}, ?, ?, ?)"
+)
+UPDATE_PROJECT = (
+    f"UPDATE dbo.projects SET {', '.join(name + ' = ?' for name in PROJECT_COLUMNS)}, "  # nosec B608 # noqa: S608
+    "last_seen = ?, last_run_id = ? WHERE project_id = ?"
+)
+
+
+def utc_timestamp(value: datetime) -> datetime:
+    """Require timezone-aware timestamps and store UTC in SQL datetime2."""
+    if value.tzinfo is None:
+        message = "Observation and run timestamps must be timezone-aware"
+        raise ValueError(message)
+    return value.astimezone(UTC).replace(tzinfo=None)
+
+
+def save_observation(
+    cursor: Cursor, source: str, run_id: str, observation: ProjectObservation
+) -> None:
+    """Update one observed project and retain its previous values on changes."""
+    identity = (
+        f"id:{observation.source_project_id}"
+        if observation.source_project_id is not None
+        else f"url:{observation.source_url}"
+    )
+    identity_key = hashlib.sha256(identity.encode()).hexdigest()
+    current = asdict(observation)
+    observed_at = utc_timestamp(current.pop("observed_at"))
+    values = tuple(current[name] for name in PROJECT_COLUMNS)
+    cursor.execute(SELECT_PROJECT, (source, identity_key))
+    existing = cursor.fetchone()
+    if existing is None:
+        cursor.execute(
+            INSERT_PROJECT,
+            (source, identity_key, *values, observed_at, observed_at, run_id),
+        )
+        return
+
+    project_id = existing[0]
+    previous = dict(zip(PROJECT_COLUMNS, existing[1:], strict=True))
+    if previous != current:
+        cursor.execute(
+            """
+            INSERT dbo.project_history
+                (project_id, run_id, observed_at, previous_values, current_values)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (
+                project_id,
+                run_id,
+                observed_at,
+                json.dumps(previous, default=str, ensure_ascii=False),
+                json.dumps(current, default=str, ensure_ascii=False),
+            ),
+        )
+    cursor.execute(UPDATE_PROJECT, (*values, observed_at, run_id, project_id))
+
+
+def persist_collection(  # noqa: PLR0913 - explicit collection metadata
+    connection: Connection,
+    *,
+    source: str,
+    observations: Sequence[ProjectObservation],
+    started_at: datetime,
+    finished_at: datetime,
+    status: Literal["success", "partial", "failed"],
+    commit_sha: str,
+    error: str | None = None,
+) -> str:
+    """Save a run and its successful observations in one database transaction."""
+    run_id = str(uuid4())
+    successful = () if status == "failed" else observations
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                INSERT dbo.collection_runs
+                    (run_id, source, started_at, finished_at, status,
+                     observed_count, error, commit_sha)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    run_id,
+                    source,
+                    utc_timestamp(started_at),
+                    utc_timestamp(finished_at),
+                    status,
+                    len(successful),
+                    error,
+                    commit_sha,
+                ),
+            )
+            for observation in successful:
+                save_observation(cursor, source, run_id, observation)
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    return run_id
