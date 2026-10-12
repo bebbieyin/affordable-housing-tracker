@@ -77,3 +77,13 @@ test("upcoming projects are excluded from list and map results", () => {
   assert.equal(formatStatus(upcoming.application_status), "Upcoming — applications not open");
   assert.equal(formatStatus("open"), "Open for application");
 });
+
+
+test("PR1MA Central results match scheme, territory, list and map filters", () => {
+  for (const state of ["Selangor", "W.P. Kuala Lumpur", "W.P. Putrajaya"]) {
+    const official = { ...project, scheme: "pr1ma", state, latitude: 3.1, longitude: 101.7 };
+    const filtered = filterProjects([official, { ...official, project_id: 2, application_status: "unknown" }], "", "PR1MA", state);
+    assert.deepEqual(filtered.map(p => p.project_id), [1]);
+    assert.match(mapUrl(filtered[0]), /maps\?q=3.1,101.7/);
+  }
+});

@@ -577,3 +577,25 @@ For an infrastructure rollback, revert the relevant Terraform change in Git,
 use rebase and merge, then review a new deployment plan. Stop if it proposes
 database replacement or deletion. Application rollback will redeploy a known
 good code revision once the application deployment workflow exists.
+
+## PR1MA Central Region collection (permission pending)
+
+The prepared manual collector in `src/collectors/pr1ma.py` is limited to the
+three official Central Region territory panels. The frontend recognizes its
+`pr1ma` scheme code as PR1MA. It reuses existing SQL migrations and persistence.
+See [PR1MA source investigation](docs/sources/pr1ma.md) for the access restriction,
+conservative status meanings and outstanding acceptance checks.
+
+**Obtain PR1MA's written reuse/linking permission before running or publishing
+this collector's data.** The current offline fixtures are synthetic; captured
+fixtures, permitted smoke verification and a live refresh are still pending.
+After permission and acceptance checks, configure SQL access as described above:
+
+```sh
+just db-migrate
+PYTHONPATH=src uv run --frozen python -m collectors.pr1ma "$(git rev-parse HEAD)"
+```
+
+Inspect `collection_runs` for the stored outcome. Only explicit project
+registration openings appear in discovery. Sales availability and interest forms
+remain unverified; missing map coordinates remain unavailable.
