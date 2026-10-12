@@ -1,3 +1,16 @@
+# [1.1.0](https://github.com/bebbieyin/affordable-housing-tracker/compare/v1.0.0...v1.1.0) (2026-10-12)
+
+
+### Bug Fixes
+
+* CU-z8tj1hfjey - connect SQL tests to the published IPv4 port ([94b1b5a](https://github.com/bebbieyin/affordable-housing-tracker/commit/94b1b5afebe15ee8d2d84fe82b74eb74652b81e6))
+* CU-z8tj1hfjey - lock Terraform providers for Linux CI ([acc006e](https://github.com/bebbieyin/affordable-housing-tracker/commit/acc006e4a7e29897fcf8d6d77b24a4405fc0a92e))
+
+
+### Features
+
+* CU-z8tj1hfjey - add SQL observation persistence and provision Azure ([f4303f8](https://github.com/bebbieyin/affordable-housing-tracker/commit/f4303f85841be523a01cc50b9d8a23d28494545f))
+
 # 1.0.0 (2026-10-12)
 
 
