@@ -1,4 +1,4 @@
-resource_group_name  = "rg-aht-state-replace123"
+resource_group_name  = "rg-affordable-housing-tfstate"
 storage_account_name = "stahtstatereplace123"
 container_name       = "tfstate"
 key                  = "housing.tfstate"

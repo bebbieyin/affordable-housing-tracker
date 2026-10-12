@@ -11,7 +11,7 @@ data "azurerm_client_config" "current" {}
 
 # Bootstrap creates this group and grants GitHub's identity access to it.
 data "azurerm_resource_group" "app" {
-  name = "rg-${local.name}"
+  name = "rg-affordable-housing-prod"
 }
 
 resource "azurerm_static_web_app" "frontend" {

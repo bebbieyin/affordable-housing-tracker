@@ -22,6 +22,7 @@ local.settings.json
 .DS_Store
 
 # Terraform local configuration, state, plans, and provider binaries
+.azure/cli/
 **/.terraform/
 *.tfstate
 *.tfstate.*
@@ -30,4 +31,5 @@ local.settings.json
 *.tfvars.json
 backend.hcl
 infra/bootstrap/backend.tf
+infra/bootstrap/imports.local.tf
 crash.log

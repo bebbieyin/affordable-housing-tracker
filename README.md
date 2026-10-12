@@ -182,6 +182,8 @@ is not a live Terraform plan or deployment approval.
 
 The configuration includes:
 
+- `rg-affordable-housing-prod` for application resources and
+  `rg-affordable-housing-tfstate` for Terraform state and the deployment identity.
 - Static Web Apps **Free** in East Asia, independently hosted from the API.
 - Python 3.14 Functions **Flex Consumption** in Southeast Asia, 512 MB, maximum
   one instance, no always-ready instances, HTTPS, and frontend-origin CORS.
@@ -255,6 +257,31 @@ the backend account/group names. These local configuration files are ignored.
 Bootstrap needs permission to create resource groups, register the required
 providers (including `Microsoft.App` for Flex networking), and assign roles.
 It adds the project's own groups; it does not import or modify other apps.
+
+Already-registered subscription providers must be imported before bootstrap.
+Use their exact Azure namespace casing (Azure reports `microsoft.insights` in
+lowercase). Deployment preflight can record these imports in the ignored
+`infra/bootstrap/imports.local.tf`; Terraform then shows imports rather than
+attempting to recreate existing registrations. Bootstrap also requires
+`Microsoft.Authorization/roleAssignments/write`; Contributor alone does not
+grant this permission. Have an Azure administrator arrange appropriately scoped
+RBAC access before applying.
+
+To deploy with a different account without changing your normal Azure CLI
+profile, use the project's ignored credential directory for the whole shell
+session, including Terraform commands:
+
+```bash
+export AZURE_CONFIG_DIR="$PWD/.azure/cli"
+az login --use-device-code
+az account list -o table
+az account set --subscription "<approved-subscription-id>"
+```
+
+Update both local `.tfvars` files for the selected subscription and SQL
+administrator, and regenerate provider imports and saved plans for that account.
+The credential directory must stay ignored by Git. GitHub deployment continues
+to use OIDC and its own identity rather than this interactive sign-in.
 
 ```bash
 terraform -chdir=infra/bootstrap init

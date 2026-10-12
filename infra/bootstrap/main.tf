@@ -10,7 +10,7 @@ data "azurerm_client_config" "current" {}
 resource "azurerm_resource_provider_registration" "required" {
   for_each = toset([
     "Microsoft.App", "Microsoft.Web", "Microsoft.Storage", "Microsoft.Network",
-    "Microsoft.Sql", "Microsoft.ManagedIdentity", "Microsoft.Insights",
+    "Microsoft.Sql", "Microsoft.ManagedIdentity", "microsoft.insights",
     "Microsoft.OperationalInsights",
   ])
   name = each.value
@@ -21,14 +21,14 @@ resource "azurerm_resource_provider_registration" "required" {
 }
 
 resource "azurerm_resource_group" "app" {
-  name       = "rg-aht-${var.name_suffix}"
+  name       = "rg-affordable-housing-prod"
   location   = var.location
   tags       = local.tags
   depends_on = [azurerm_resource_provider_registration.required]
 }
 
 resource "azurerm_resource_group" "state" {
-  name       = "rg-aht-state-${var.name_suffix}"
+  name       = "rg-affordable-housing-tfstate"
   location   = var.location
   tags       = local.tags
   depends_on = [azurerm_resource_provider_registration.required]
@@ -90,12 +90,11 @@ resource "azurerm_federated_identity_credential" "github" {
     main       = "repo:bebbieyin/affordable-housing-tracker:ref:refs/heads/main"
     production = "repo:bebbieyin/affordable-housing-tracker:environment:production"
   }
-  name                = "github-${each.key}"
-  resource_group_name = azurerm_resource_group.state.name
-  parent_id           = azurerm_user_assigned_identity.github.id
-  audience            = ["api://AzureADTokenExchange"]
-  issuer              = "https://token.actions.githubusercontent.com"
-  subject             = each.value
+  name      = "github-${each.key}"
+  parent_id = azurerm_user_assigned_identity.github.id
+  audience  = ["api://AzureADTokenExchange"]
+  issuer    = "https://token.actions.githubusercontent.com"
+  subject   = each.value
 }
 
 resource "azurerm_role_assignment" "github_app" {
