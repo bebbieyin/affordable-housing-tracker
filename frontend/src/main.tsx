@@ -56,7 +56,11 @@ function ProjectCard({
   return (
     <article className="project-card">
       <div className="art-wrap">
-        <Building style="sage" />
+        {project.image_url ? (
+          <img className="card-image" src={project.image_url} alt="" loading="lazy" />
+        ) : (
+          <Building style="sage" />
+        )}
         <span className="open-label">
           <span />
           {formatStatus(project.application_status)}

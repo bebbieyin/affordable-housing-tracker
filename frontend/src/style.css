@@ -167,7 +167,13 @@ h1 em {
   display: flex;
   align-items: center;
 }
-.hero-art > .building-art {
+.hero-art > .card-image {
+  display: block;
+  width: 100%;
+  height: 130px;
+  object-fit: cover;
+}
+.building-art {
   height: 250px;
   width: 100%;
   border-radius: 100px 100px 12px 12px;
