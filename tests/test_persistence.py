@@ -15,7 +15,7 @@ import requests
 from bs4 import BeautifulSoup
 from mssql_python import Connection, Error, connect
 
-from collectors import lphs
+from collectors import rumah_selangorku
 from collectors.runner import CollectionResult, run_collections
 from database import apply_migrations
 from persistence import ProjectObservation, persist_collection, utc_timestamp
@@ -279,7 +279,7 @@ def test_collector_outcomes_preserve_existing_projects(database: Connection) -> 
     """Independent portal failures and partial results use real SQL transactions."""
     persist_collection(
         database,
-        source="lphs",
+        source="rumah_selangorku",
         observations=(observation(), observation(source_project_id="official-02")),
         started_at=CHECKED_AT,
         finished_at=CHECKED_AT,
@@ -291,7 +291,7 @@ def test_collector_outcomes_preserve_existing_projects(database: Connection) -> 
         database,
         [
             ("unavailable_portal", collect_failed_example),
-            ("lphs", collect_partial_example),
+            ("rumah_selangorku", collect_partial_example),
             ("other_portal", collect_successful_example),
         ],
         COMMIT_SHA,
@@ -300,7 +300,7 @@ def test_collector_outcomes_preserve_existing_projects(database: Connection) -> 
     assert fetch_rows(
         database,
         "SELECT source, status, observed_count, commit_sha FROM dbo.collection_runs "
-        "WHERE source != 'lphs' ORDER BY source",
+        "WHERE source != 'rumah_selangorku' ORDER BY source",
     ) == [
         ("other_portal", "success", 1, COMMIT_SHA),
         ("unavailable_portal", "failed", 0, COMMIT_SHA),
@@ -308,7 +308,8 @@ def test_collector_outcomes_preserve_existing_projects(database: Connection) -> 
     assert fetch_rows(
         database,
         "SELECT source_project_id, application_status, last_seen "
-        "FROM dbo.projects WHERE source = 'lphs' ORDER BY source_project_id",
+        "FROM dbo.projects WHERE source = 'rumah_selangorku' "
+        "ORDER BY source_project_id",
     ) == [
         ("official-01", "open", utc_timestamp(CHECKED_AT + timedelta(days=1))),
         ("official-02", "open", utc_timestamp(CHECKED_AT)),
@@ -316,33 +317,33 @@ def test_collector_outcomes_preserve_existing_projects(database: Connection) -> 
     assert fetch_rows(database, "SELECT history_id FROM dbo.project_history") == []
 
 
-def test_lphs_collector_persists_only_successful_details(
+def test_rumah_selangorku_collector_persists_only_successful_details(
     database: Connection, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Real source parsing and SQL preserve a failed project's last successful facts."""
-    fixtures = Path(__file__).parent / "fixtures" / "lphs"
+    fixtures = Path(__file__).parent / "fixtures" / "rumah_selangorku"
     old_time = CHECKED_AT - timedelta(days=1)
-    rsk_url = lphs.PORTAL + "/projects/Z9EpAevk"
-    kmm_url = lphs.PORTAL + "/projects/a2nGw1lw"
-    rsk = lphs.parse_project(
+    rsk_url = rumah_selangorku.PORTAL + "/projects/Z9EpAevk"
+    kmm_url = rumah_selangorku.PORTAL + "/projects/a2nGw1lw"
+    rsk = rumah_selangorku.parse_project(
         fixtures.joinpath("rsk_unknown.html").read_text(),
         rsk_url,
         old_time,
-        lphs.parse_areas(fixtures.joinpath("rsk_list.html").read_text(), lphs.PORTAL)[
-            rsk_url
-        ],
+        rumah_selangorku.parse_areas(
+            fixtures.joinpath("rsk_list.html").read_text(), rumah_selangorku.PORTAL
+        )[rsk_url],
     )
-    kmm = lphs.parse_project(
+    kmm = rumah_selangorku.parse_project(
         fixtures.joinpath("kmm_open.html").read_text(),
         kmm_url,
         old_time,
-        lphs.parse_areas(fixtures.joinpath("kmm_list.html").read_text(), lphs.PORTAL)[
-            kmm_url
-        ],
+        rumah_selangorku.parse_areas(
+            fixtures.joinpath("kmm_list.html").read_text(), rumah_selangorku.PORTAL
+        )[kmm_url],
     )
     persist_collection(
         database,
-        source="lphs",
+        source="rumah_selangorku",
         observations=(rsk, kmm),
         started_at=old_time,
         finished_at=old_time,
@@ -358,10 +359,10 @@ def test_lphs_collector_persists_only_successful_details(
     session = Mock()
     session.__enter__ = Mock(return_value=session)
     session.__exit__ = Mock(return_value=False)
-    monkeypatch.setattr(lphs, "create_session", Mock(return_value=session))
-    monkeypatch.setattr(lphs, "load_robots", Mock(return_value=object()))
+    monkeypatch.setattr(rumah_selangorku, "create_session", Mock(return_value=session))
+    monkeypatch.setattr(rumah_selangorku, "load_robots", Mock(return_value=object()))
     monkeypatch.setattr(
-        lphs,
+        rumah_selangorku,
         "fetch_page",
         Mock(
             side_effect=[
@@ -372,7 +373,9 @@ def test_lphs_collector_persists_only_successful_details(
             ]
         ),
     )
-    run_ids = run_collections(database, [("lphs", lphs.collect_projects)], COMMIT_SHA)
+    run_ids = run_collections(
+        database, [("rumah_selangorku", rumah_selangorku.collect_projects)], COMMIT_SHA
+    )
     rows = fetch_rows(
         database,
         "SELECT source_project_id, application_status, last_seen FROM dbo.projects "
@@ -386,15 +389,17 @@ def test_lphs_collector_persists_only_successful_details(
         cursor.execute(
             "SELECT status, observed_count, commit_sha FROM dbo.collection_runs "
             "WHERE run_id = ?",
-            (run_ids["lphs"],),
+            (run_ids["rumah_selangorku"],),
         )
         assert tuple(cursor.fetchone()) == ("partial", 1, COMMIT_SHA)
     assert fetch_rows(database, "SELECT history_id FROM dbo.project_history") == []
     # A complete portal outage cannot change either successfully stored project.
     monkeypatch.setattr(
-        lphs, "load_robots", Mock(side_effect=requests.HTTPError("503"))
+        rumah_selangorku, "load_robots", Mock(side_effect=requests.HTTPError("503"))
     )
-    run_collections(database, [("lphs", lphs.collect_projects)], COMMIT_SHA)
+    run_collections(
+        database, [("rumah_selangorku", rumah_selangorku.collect_projects)], COMMIT_SHA
+    )
     assert (
         fetch_rows(
             database,

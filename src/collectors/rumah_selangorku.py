@@ -1,4 +1,4 @@
-"""Collect the two included housing categories from the public LPHS catalogue."""
+"""Collect Rumah Selangorku and Komersial Mampu Milik projects."""
 
 import argparse
 from datetime import UTC, datetime
@@ -33,7 +33,9 @@ def project_url(href: str, source_url: str) -> str:
         and len(path.split("/")) == 3  # noqa: PLR2004 - /projects/<id>
         and bool(path.rsplit("/", 1)[1])
     ):
-        message = "LPHS project card links outside the official project path"
+        message = (
+            "Rumah Selangorku project card links outside the official project path"
+        )
         raise ValueError(message)
     return f"{target.scheme}://{target.netloc}{path}"
 
@@ -43,13 +45,15 @@ def parse_project_links(html: str, source_url: str) -> tuple[str, ...]:
     soup = BeautifulSoup(html, "html.parser")
     cards = soup.select(".hartanah-card")
     if not cards:
-        message = "No LPHS project cards found; verify the source page markup"
+        message = (
+            "No Rumah Selangorku project cards found; verify the source page markup"
+        )
         raise ValueError(message)
     links = []
     for card in cards:
         anchor = card.find_parent("a", href=True)
         if anchor is None:
-            message = "LPHS project card has no official detail link"
+            message = "Rumah Selangorku project card has no official detail link"
             raise ValueError(message)
         link = project_url(str(anchor["href"]), source_url)
         if link not in links:
@@ -91,7 +95,7 @@ def parse_next_page(html: str, source_url: str) -> str | None:
         or query.get("projek_type") != current.get("projek_type")
         or int(query.get("page", ["0"])[0]) <= int(current.get("page", ["1"])[0])
     ):
-        message = "LPHS pagination left its category or did not advance"
+        message = "Rumah Selangorku pagination left its category or did not advance"
         raise ValueError(message)
     return link
 
@@ -107,11 +111,13 @@ def parse_project(
     title = soup.select_one("h1.h3")
     badge = soup.select_one(".property-type-badge")
     if title is None or badge is None:
-        message = "LPHS detail page is missing its project title or housing category"
+        message = "Rumah Selangorku detail page is missing its title or category"
         raise ValueError(message)
     scheme = SCHEMES.get(badge.get_text(" ", strip=True))
     if scheme is None:
-        message = "LPHS detail page is outside the included housing categories"
+        message = (
+            "Rumah Selangorku detail page is outside the included housing categories"
+        )
         raise ValueError(message)
     price = soup.select_one(".property-price")
     price_min = None
@@ -244,9 +250,9 @@ def main() -> None:
     connection = connect_database()
     try:
         run_ids = run_collections(
-            connection, [("lphs", collect_projects)], arguments.commit_sha
+            connection, [("rumah_selangorku", collect_projects)], arguments.commit_sha
         )
-        print(f"LPHS collection run: {run_ids['lphs']}")  # noqa: T201 - CLI output
+        print(f"Rumah Selangorku collection run: {run_ids['rumah_selangorku']}")  # noqa: T201 - CLI output
     finally:
         connection.close()
 
