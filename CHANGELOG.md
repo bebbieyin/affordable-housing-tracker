@@ -1,3 +1,10 @@
+# [1.2.0](https://github.com/bebbieyin/affordable-housing-tracker/compare/v1.1.0...v1.2.0) (2026-10-12)
+
+
+### Features
+
+* CU-z8tj1hfjaq - add collector foundation and offline fixtures ([b828a74](https://github.com/bebbieyin/affordable-housing-tracker/commit/b828a74c5cf130f7830bb172e499c1906d8197cd))
+
 # [1.1.0](https://github.com/bebbieyin/affordable-housing-tracker/compare/v1.0.0...v1.1.0) (2026-10-12)
 
 
