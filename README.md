@@ -2,7 +2,8 @@
 
 A React frontend design prototype and a standalone Python Azure Functions app.
 The backend currently exposes a health endpoint only. Collectors, database
-integration, and deployment infrastructure have not been added yet.
+integration, and application deployment have not been added yet. Terraform
+configuration is available for the Azure infrastructure.
 
 ## Development
 
@@ -102,6 +103,8 @@ Use conventional commits: `feat`, `fix`, `chore`, `ui`, `infra`, `refactor`, `te
 `revert`. For example, `feat: add housing listing import` or
 `fix: correct affordability calculation`.
 
+Merge pull requests with **rebase and merge** (`gh pr merge --rebase`).
+
 Semantic Release runs on pushes to `main`. Features create minor releases;
 fixes and reverts create patch releases. Breaking changes create major
 releases. Chore, ui, infra, refactor, and test commits do not create releases.
@@ -149,4 +152,170 @@ No production resources are provisioned by this scaffold. The intended targets
 are Azure Static Web Apps Free for the frontend and a standalone Azure Functions
 Flex Consumption app for the backend, with Azure SQL for stored listings.
 The frontend will call the Functions HTTPS endpoint directly, with CORS for the
-frontend origin. Infrastructure and deployment are separate follow-up work.
+frontend origin.
+
+All Azure infrastructure and resource configuration will be managed with
+version-controlled Terraform, deployed through GitHub Actions. This includes
+hosting, Azure SQL, storage, identity, networking, and observability. Database
+schema changes remain version-controlled migrations in the backend.
+
+### Terraform configuration
+
+`infra/` contains the application resources. `infra/bootstrap/` creates the
+resource groups, remote-state storage, and GitHub OIDC identity first. This
+separation lets the main workflow use existing state storage and a scoped
+identity, rather than subscription-wide credentials. Terraform 1.15.8 is used
+in CI; install it locally alongside Azure CLI to run:
+
+```bash
+just infra-check
+```
+
+This checks formatting, both configurations, a mocked architecture plan, and
+Checkov security policies. It does not contact Azure or create resources. Keep
+both `.terraform.lock.hcl` files committed. `just check` remains the application
+check; Terraform checks run separately in CI.
+
+`.azure/infrastructure-plan.json` records the draft architecture and remaining
+deployment checks. The Terraform files are authoritative; this design summary
+is not a live Terraform plan or deployment approval.
+
+The configuration includes:
+
+- Static Web Apps **Free** in East Asia, independently hosted from the API.
+- Python 3.14 Functions **Flex Consumption** in Southeast Asia, 512 MB, maximum
+  one instance, no always-ready instances, HTTPS, and frontend-origin CORS.
+- Azure SQL free-offer serverless database: 32 GB, local backup storage, and
+  `AutoPause` when its monthly free limit is exhausted. Terraform's AzAPI
+  provider sets these controls because AzureRM does not expose them.
+- Managed identity for Functions storage and monitoring; SQL accepts Entra
+  authentication only. No database passwords or Function admin keys are needed
+  in the frontend.
+- A delegated Functions subnet, security group, and service endpoints.
+  Functions storage denies traffic outside that subnet; SQL only allows the
+  subnet and has no all-Azure or IP firewall rules.
+- Application Insights, SQL auditing, and a Log Analytics workspace with
+  30-day retention and a 0.1 GB/day ingestion cap.
+- Azure Storage state with Entra authentication, versioning, soft deletion,
+  and GitHub federation limited to this repository's main branch and
+  `production` environment. Public state access requires authenticated RBAC;
+  anonymous and Shared Key access are disabled.
+
+Intentional Checkov exceptions are documented next to the affected resources:
+LRS rather than cross-region storage, service endpoints rather than billable
+private endpoints, Azure-managed encryption, no paid Defender service, and no
+minimum dedicated instances. Legacy Queue logging relies on disabled Shared
+Key authentication; host monitoring uses Application Insights instead. These
+are explicit cost/compatibility choices, not a blanket disabling of the scan.
+
+### Cost review before provisioning
+
+Pricing and regional support were checked on **12 October 2026**. This is an
+illustrative low-usage estimate, not a spending cap. Free grants can be shared
+with other workloads and depend on the subscription's eligibility.
+
+| Component | Configuration and cost consideration |
+| --- | --- |
+| Static Web Apps | Free tier; keep within its [plan limits](https://learn.microsoft.com/en-us/azure/static-web-apps/plans). |
+| Functions | Flex on-demand grants cover 250,000 executions and 100,000 GB-seconds/month where eligible. No always-ready baseline is configured. Beyond the grant, [Functions pricing](https://azure.microsoft.com/en-us/pricing/details/functions/) applies. |
+| SQL | The [free offer](https://learn.microsoft.com/en-us/azure/azure-sql/database/free-offer) provides 100,000 vCore-seconds, 32 GB data, and 32 GB backup/month. Exhausting it pauses this database rather than enabling compute overage billing. Confirm a free-offer slot is available. |
+| Storage | Two Standard LRS accounts: Functions host/deployment storage and Terraform state. Storage, transactions, retained versions, and soft-deleted data are billable. |
+| Logging | [Azure Monitor pricing](https://azure.microsoft.com/en-us/pricing/details/monitor/) applies after applicable free ingestion. The daily cap reduces ingestion but is not a hard financial limit. |
+| Networking | [Service endpoints](https://learn.microsoft.com/en-us/azure/virtual-network/virtual-network-service-endpoints-overview) have no added charge. No private endpoints, NAT gateway, or public IP resources are configured. |
+
+The [Azure Retail Prices API](https://learn.microsoft.com/en-us/rest/api/cost-management/retail-prices/azure-retail-prices)
+reported Southeast Asia Hot LRS Blob storage at USD 0.020/GB-month and write
+operations at USD 0.050/10,000. For example, 1 GB aggregate retained storage and
+10,000 writes cost about USD 0.07/month before reads, Queue operations, transfer,
+taxes, and any logging/compute beyond remaining free grants. Actual cost grows
+with usage. Regional Functions memory quota, SQL eligibility, and subscription
+pricing must be confirmed before applying the live plan.
+
+The same API lists Log Analytics ingestion at USD 2.99/GB after the applicable
+5 GB monthly free tier. The 0.1 GB/day configured cap is approximately 3.1 GB
+over a 31-day month, but ingestion overshoot and shared grants can still produce
+charges. Free SQL slots and regional quota have not yet been confirmed for the
+target subscription; deployment remains pending those checks and cost approval.
+
+### Bootstrap and remote state
+
+After approving the subscription, region, and potential storage/logging costs:
+
+```bash
+az login
+cp infra/bootstrap/terraform.tfvars.example infra/bootstrap/terraform.tfvars
+cp infra/terraform.tfvars.example infra/terraform.tfvars
+cp infra/backend.hcl.example infra/backend.hcl
+```
+
+Fill in the approved subscription, one unique 6–10 character suffix shared by
+both configurations, and the SQL administrator's Entra name/object ID. Set
+`infra_commit_sha` to the commit being deployed. Use the bootstrap outputs for
+the backend account/group names. These local configuration files are ignored.
+Bootstrap needs permission to create resource groups, register the required
+providers (including `Microsoft.App` for Flex networking), and assign roles.
+It adds the project's own groups; it does not import or modify other apps.
+
+```bash
+terraform -chdir=infra/bootstrap init
+terraform -chdir=infra/bootstrap plan -out=bootstrap.tfplan
+# Review the actual plan and costs before running this command:
+terraform -chdir=infra/bootstrap apply bootstrap.tfplan
+terraform -chdir=infra/bootstrap output
+```
+
+The bootstrap starts with local state. Keep it private and backed up until
+migrated to the newly created account, then use a separate state key:
+
+```bash
+cp infra/bootstrap/backend.tf.example infra/bootstrap/backend.tf
+terraform -chdir=infra/bootstrap init -migrate-state \
+  -backend-config=../backend.hcl -backend-config="key=bootstrap.tfstate"
+terraform -chdir=infra init -backend-config=backend.hcl
+terraform -chdir=infra plan -out=deployment.tfplan
+```
+
+State storage, provider registrations, and the SQL database have Terraform
+destruction protection. Do not remove it as part of routine rollback.
+
+### GitHub infrastructure deployment
+
+Create the GitHub environment `production`, restrict it to `main`, and configure
+required reviewers before enabling deployment. If the repository's GitHub plan
+does not support environment approvals, keep the apply workflow disabled until
+a suitable approval mechanism is agreed. Add these **repository variables**
+(IDs and names, not passwords):
+
+| Variable | Value |
+| --- | --- |
+| `AZURE_CLIENT_ID` | Bootstrap `github_client_id` output |
+| `AZURE_TENANT_ID` | Bootstrap `tenant_id` output |
+| `AZURE_SUBSCRIPTION_ID` | Approved subscription |
+| `TF_STATE_RESOURCE_GROUP` | Bootstrap `state_resource_group` output |
+| `TF_STATE_STORAGE_ACCOUNT` | Bootstrap `state_storage_account` output |
+| `TF_NAME_SUFFIX` | The suffix used during bootstrap |
+| `SQL_ADMIN_LOGIN` | SQL administrator's Entra display name |
+| `SQL_ADMIN_OBJECT_ID` | SQL administrator's Entra object ID |
+
+Run **Terraform deployment** manually from `main`. The default produces a live
+plan only. With `apply` selected, it saves that exact plan as a private workflow
+artifact and waits for the `production` environment approval before applying.
+Review the plan job's output first. Plan artifacts can contain sensitive state;
+access is limited to the repository and retention is one day. No client secret
+or automatic apply-on-push is configured. Resource tags and `INFRA_COMMIT_SHA`
+record the applied infrastructure revision.
+
+### Application rollout and rollback
+
+This setup provisions infrastructure only. Application publishing, the frontend
+API client, database migrations, database grants for the Functions identity,
+and collector refresh are later work; the prototype still uses fictional data.
+Use `api_url` for that future frontend client and keep database access in the
+backend. Run migrations from an approved path into the allowed subnet. Record
+the actual application commit separately when publishing code; the infrastructure
+SHA is not proof of an application deployment.
+
+For an infrastructure rollback, revert the relevant Terraform change in Git,
+use rebase and merge, then review a new deployment plan. Stop if it proposes
+database replacement or deletion. Application rollback will redeploy a known
+good code revision once the application deployment workflow exists.

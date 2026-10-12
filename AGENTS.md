@@ -45,6 +45,10 @@ housing applications or determine official eligibility.
 - **Repository and deployment:** Git + GitHub monorepo with GitHub Actions CI/CD.
   Docker Compose is optional for local development; production uses Azure-managed
   services and does not require Docker. Record the deployed Git commit SHA.
+- **Infrastructure as code:** Use Terraform for all Azure infrastructure and
+  resource configuration, including hosting, Azure SQL, storage, identity,
+  networking, and observability. Keep Terraform code version-controlled and run
+  infrastructure deployments through GitHub Actions.
 - **Costs and configuration:** Prioritize Azure free allowances and scale-to-zero
   services; leave Functions always-ready instances disabled unless approved.
   Check eligibility and limits before deployment, including required Functions
@@ -128,13 +132,15 @@ requested.
 
 ## Development and verification
 
-The repository currently contains development tooling, with no application
-entry point or deployment infrastructure. Implement the selected stack above;
-the map provider remains undecided. Keep setup commands in `README.md` and
+The repository contains a React prototype, a Python Functions health endpoint,
+and Terraform infrastructure configuration. The map provider for project
+markers remains undecided. Keep setup commands in `README.md` and
 `justfile` current as frontend and Azure Functions tooling are added.
 
 - Setup: `just setup`.
 - Quality checks: `just check` (Ruff lint/format checks, Bandit, and Pytest).
+- Infrastructure checks: `just infra-check` (Terraform format/validation, mocked
+  architecture plan, and Checkov; no Azure deployment).
 - Targeted tests: `uv run --frozen --group test pytest <test-path>`.
 - Add meaningful tests for changed behavior. Use saved portal fixtures for parser
   tests rather than depending on live websites in the normal test suite.
@@ -142,5 +148,6 @@ the map provider remains undecided. Keep setup commands in `README.md` and
   consistency, and Phase 2 change detection and duplicate-alert prevention.
 - Follow the conventional commit and branch guidance in `README.md` when creating
   commits or branches. Do not invent a ClickUp task ID.
+- Merge pull requests using rebase and merge (`gh pr merge --rebase`).
 - Report what changed, why, what was actually verified, and any remaining
   limitations. Keep explanations short and in plain language.

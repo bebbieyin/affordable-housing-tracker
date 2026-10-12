@@ -1,0 +1,5 @@
+resource_group_name  = "rg-aht-state-replace123"
+storage_account_name = "stahtstatereplace123"
+container_name       = "tfstate"
+key                  = "housing.tfstate"
+use_azuread_auth     = true
