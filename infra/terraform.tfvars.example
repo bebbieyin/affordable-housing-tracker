@@ -1,0 +1,6 @@
+subscription_id     = "00000000-0000-0000-0000-000000000000"
+name_suffix         = "replace123"
+location            = "southeastasia"
+sql_admin_login     = "housing-db-admins"
+sql_admin_object_id = "00000000-0000-0000-0000-000000000000"
+infra_commit_sha    = "replace-with-git-commit-sha"

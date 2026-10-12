@@ -1,0 +1,88 @@
+name: Terraform deployment
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "Apply after reviewing costs and approving the production environment"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: terraform-production
+  cancel-in-progress: false
+
+env:
+  ARM_USE_OIDC: "true"
+  ARM_USE_AZUREAD: "true"
+  ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+  ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+  ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+  TF_VAR_subscription_id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+  TF_VAR_name_suffix: ${{ vars.TF_NAME_SUFFIX }}
+  TF_VAR_sql_admin_login: ${{ vars.SQL_ADMIN_LOGIN }}
+  TF_VAR_sql_admin_object_id: ${{ vars.SQL_ADMIN_OBJECT_ID }}
+  TF_VAR_infra_commit_sha: ${{ github.sha }}
+  TF_IN_AUTOMATION: "true"
+
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.15.8"
+      - name: Initialize Azure Storage state
+        env:
+          STATE_GROUP: ${{ vars.TF_STATE_RESOURCE_GROUP }}
+          STATE_ACCOUNT: ${{ vars.TF_STATE_STORAGE_ACCOUNT }}
+        run: |
+          terraform -chdir=infra init -input=false -lockfile=readonly \
+            -backend-config="resource_group_name=$STATE_GROUP" \
+            -backend-config="storage_account_name=$STATE_ACCOUNT" \
+            -backend-config="container_name=tfstate" \
+            -backend-config="key=housing.tfstate" \
+            -backend-config="use_azuread_auth=true"
+      - name: Plan
+        run: terraform -chdir=infra plan -input=false -out=deployment.tfplan
+      - uses: actions/upload-artifact@v4
+        with:
+          name: terraform-plan
+          path: infra/deployment.tfplan
+          retention-days: 1
+
+  apply:
+    if: inputs.apply
+    needs: plan
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.15.8"
+      - uses: actions/download-artifact@v4
+        with:
+          name: terraform-plan
+          path: infra
+      - name: Initialize Azure Storage state
+        env:
+          STATE_GROUP: ${{ vars.TF_STATE_RESOURCE_GROUP }}
+          STATE_ACCOUNT: ${{ vars.TF_STATE_STORAGE_ACCOUNT }}
+        run: |
+          terraform -chdir=infra init -input=false -lockfile=readonly \
+            -backend-config="resource_group_name=$STATE_GROUP" \
+            -backend-config="storage_account_name=$STATE_ACCOUNT" \
+            -backend-config="container_name=tfstate" \
+            -backend-config="key=housing.tfstate" \
+            -backend-config="use_azuread_auth=true"
+      - name: Apply the saved plan after environment approval
+        run: terraform -chdir=infra apply -input=false deployment.tfplan
+      - name: Show deployment endpoints
+        run: terraform -chdir=infra output

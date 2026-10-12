@@ -20,3 +20,14 @@ node_modules/
 local.settings.json
 .azurite/
 .DS_Store
+
+# Terraform local configuration, state, plans, and provider binaries
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+*.tfvars.json
+backend.hcl
+infra/bootstrap/backend.tf
+crash.log

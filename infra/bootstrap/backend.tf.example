@@ -1,0 +1,4 @@
+# Copy to backend.tf only AFTER bootstrap creates the state account.
+terraform {
+  backend "azurerm" {}
+}

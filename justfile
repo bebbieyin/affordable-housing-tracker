@@ -39,3 +39,13 @@ security:
 # Run application tests.
 test:
     uv run --frozen --group test pytest
+
+# Check Terraform without accessing Azure or initializing remote state.
+infra-check:
+    terraform fmt -check -recursive infra
+    terraform -chdir=infra init -backend=false -input=false -lockfile=readonly
+    terraform -chdir=infra validate
+    terraform -chdir=infra/bootstrap init -backend=false -input=false -lockfile=readonly
+    terraform -chdir=infra/bootstrap validate
+    terraform -chdir=infra test
+    uvx --from checkov==3.3.27 checkov -d infra --framework terraform --compact

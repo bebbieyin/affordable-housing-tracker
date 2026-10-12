@@ -1,0 +1,33 @@
+name: Terraform
+
+on:
+  push:
+    branches: [main]
+    paths: ["infra/**", ".github/workflows/terraform*.yml", "justfile"]
+  pull_request:
+    branches: [main]
+    paths: ["infra/**", ".github/workflows/terraform*.yml", "justfile"]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.15.8"
+      - uses: astral-sh/setup-uv@v7.3.0
+      - name: Format and validate both Terraform roots
+        run: |
+          terraform fmt -check -recursive infra
+          terraform -chdir=infra init -backend=false -input=false -lockfile=readonly
+          terraform -chdir=infra validate
+          terraform -chdir=infra/bootstrap init -backend=false -input=false -lockfile=readonly
+          terraform -chdir=infra/bootstrap validate
+      - name: Check architecture without Azure access
+        run: terraform -chdir=infra test
+      - name: Scan infrastructure security
+        run: uvx --from checkov==3.3.27 checkov -d infra --framework terraform --compact
