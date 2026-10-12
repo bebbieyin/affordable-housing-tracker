@@ -15,7 +15,7 @@ import requests
 from bs4 import BeautifulSoup
 from mssql_python import Connection, Error, connect
 
-from collectors import rumah_selangorku, rumawip
+from collectors import pr1ma, rumah_selangorku, rumawip
 from collectors.runner import CollectionResult, run_collections
 from database import apply_migrations
 from listings import get_project, list_projects
@@ -501,3 +501,48 @@ def test_rumawip_identity_rechecks_and_failures(
         "SELECT status, observed_count FROM dbo.collection_runs "
         "WHERE status = 'failed'",
     ) == [("failed", 0)]
+
+
+def test_pr1ma_rechecks_and_failed_collection(database: Connection) -> None:
+    """Repeated URL identities stay unique; failure preserves the last success."""
+    html = (Path(__file__).parent / "fixtures" / "pr1ma" / "detail.html").read_text()
+    url = pr1ma.PORTAL + "/properties/example-selangor"
+    first = pr1ma.parse_project(html, url, CHECKED_AT, "Selangor", "Example Town")
+    persist_collection(
+        database,
+        source="pr1ma",
+        observations=[first],
+        started_at=CHECKED_AT,
+        finished_at=CHECKED_AT,
+        status="success",
+        commit_sha=COMMIT_SHA,
+    )
+    later = CHECKED_AT + timedelta(days=1)
+    rechecked = pr1ma.parse_project(html, url, later, "Selangor", "Example Town")
+    persist_collection(
+        database,
+        source="pr1ma",
+        observations=[rechecked],
+        started_at=later,
+        finished_at=later,
+        status="success",
+        commit_sha=COMMIT_SHA,
+    )
+    assert len(list_projects(database)) == 1
+    assert not fetch_rows(database, "SELECT history_id FROM dbo.project_history")
+    rows = fetch_rows(
+        database,
+        "SELECT source, application_status, first_seen, last_seen FROM dbo.projects",
+    )
+    assert rows == [("pr1ma", "open", utc_timestamp(CHECKED_AT), utc_timestamp(later))]
+    run_collections(
+        database, [("pr1ma", Mock(side_effect=requests.HTTPError("503")))], COMMIT_SHA
+    )
+    assert (
+        fetch_rows(
+            database,
+            "SELECT source, application_status, first_seen, last_seen "
+            "FROM dbo.projects",
+        )
+        == rows
+    )
