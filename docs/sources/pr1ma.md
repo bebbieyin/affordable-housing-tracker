@@ -82,3 +82,18 @@ territory and map/list filters. A URL rename will need an identity migration.
 No new schema migration is required: existing migrations 001 and 002 accept
 source/scheme `pr1ma`, canonical URL identity and all parsed optional fields.
 Collection is manual; scheduling and Telegram remain Phase 2.
+
+## Local collection and website sync
+
+On 13 October 2026, migrations 001 and 002 were confirmed on local `housing`,
+then a full permitted Central collection succeeded with 12 observations and no
+errors. Run `d7891e53-2284-405b-87d5-80e6655127d1` records collector revision
+`9594f8ec18b0f4e44aec87ee6c58b67153490c8a`. Stored PR1MA counts are one open,
+five closed and six unknown. The API now returns 131 confirmed-open projects.
+
+Browser verification confirmed the PR1MA filter shows Bandar MADANI Bukit Jalil,
+map view retains the same one result with its location unavailable, and the detail
+panel links to its official project page. Price, dates and map location remain
+unknown rather than filled from another project. `just check` passed 122 backend
+tests (including dedicated real SQL integration tests), frontend build and 10
+frontend tests. No Azure deployment or Azure database migration was performed.
