@@ -1,3 +1,11 @@
+# [1.3.0](https://github.com/bebbieyin/affordable-housing-tracker/compare/v1.2.0...v1.3.0) (2026-10-12)
+
+
+### Features
+
+* CU-z8tj1hfjcz - collect LPHS housing projects ([f6c439a](https://github.com/bebbieyin/affordable-housing-tracker/commit/f6c439a8695d6bd9f88601b4370c180c928859b9))
+* CU-z8tj1hfjcz connect dashboard to stored housing listings ([e3087a0](https://github.com/bebbieyin/affordable-housing-tracker/commit/e3087a0085e57dfd1209ea45a7d64d90f7055255))
+
 # [1.2.0](https://github.com/bebbieyin/affordable-housing-tracker/compare/v1.1.0...v1.2.0) (2026-10-12)
 
 
