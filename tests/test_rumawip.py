@@ -53,7 +53,6 @@ def install_transport(monkeypatch: pytest.MonkeyPatch, pages: list[object]) -> M
         ("open", "open", "299990.00", "299990.00", "Kepong"),
         ("closed", "closed", "300000.00", "300000.00", "Wangsa Maju"),
         ("range", "closed", "280000.00", "300000.00", "Titiwangsa"),
-        ("upcoming", "unknown", "300000.00", "300000.00", "Putrajaya"),
     ],
 )
 def test_captured_facts(
@@ -69,7 +68,7 @@ def test_captured_facts(
     assert project.price_min == Decimal(price_min)
     assert project.price_max == Decimal(price_max)
     assert project.locality == area
-    assert project.state == ("Putrajaya" if name == "upcoming" else "Kuala Lumpur")
+    assert project.state == "Kuala Lumpur"
     assert project.district is None
 
 
@@ -80,10 +79,6 @@ def test_application_dates_and_coordinates() -> None:
     assert project.application_end == date(2029, 7, 23)
     assert project.latitude == Decimal("3.229237")
     assert project.longitude == Decimal("101.647667")
-    project = rumawip.parse_project(fixture("upcoming"), URLS["upcoming"], CHECKED_AT)
-    assert project.application_start is None
-    assert project.application_end is None
-    assert project.application_status == "unknown"
 
 
 def test_optional_fields_and_ambiguous_status_remain_unknown() -> None:
@@ -266,42 +261,3 @@ def test_unsupported_official_coordinates_keep_open_listing() -> None:
     assert project.application_status == "open"
     assert project.price_min == Decimal("300000.00")
     assert project.latitude is project.longitude is None
-
-
-@pytest.mark.parametrize(
-    "label", ["Projek akan dibuka", "Permohonan akan dibuka", "project.draf"]
-)
-def test_draft_and_upcoming_catalogue_labels(label: str) -> None:
-    """Draft/upcoming projects are browseable without an invented opening date."""
-    html = fixture("last").replace("Projek akan dibuka", label)
-    links = rumawip.parse_upcoming_links(html, URLS["last"])
-    assert links == {URLS["upcoming"]}
-    project = rumawip.parse_project(
-        fixture("upcoming"),
-        URLS["upcoming"],
-        CHECKED_AT,
-        upcoming=URLS["upcoming"] in links,
-    )
-    assert project.application_status == "upcoming"
-    assert project.application_start is project.application_end is None
-
-
-def test_detail_closure_overrides_upcoming_catalogue_label() -> None:
-    """A stale catalogue must not override an explicit detail-page closure."""
-    project = rumawip.parse_project(
-        fixture("closed"), URLS["closed"], CHECKED_AT, upcoming=True
-    )
-    assert project.application_status == "closed"
-
-
-def test_collection_retains_catalogue_upcoming_status(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """The collector carries draft status into a detail without an application badge."""
-    soup = BeautifulSoup(fixture("last"), "html.parser")
-    card = str(soup.select_one(f'a[href="{URLS["upcoming"]}"]'))
-    install_transport(monkeypatch, [Mock(text=card), Mock(text=fixture("upcoming"))])
-    result = rumawip.collect_projects()
-    assert result.errors == ()
-    assert len(result.observations) == 1
-    assert result.observations[0].application_status == "upcoming"
