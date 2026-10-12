@@ -196,7 +196,9 @@ def test_lphs_relative_links_are_resolved_and_duplicates_are_removed() -> None:
     """Preserve the official stable URL without relying on the project name."""
     html = FIXTURES.joinpath("project_card.html").read_text()
     relative = html.replace(PROJECT_URL, "/index.php/projects/Z9EpAevk")
-    assert parse_project_links(relative + relative, SOURCE_URL) == (PROJECT_URL,)
+    assert parse_project_links(relative + relative, SOURCE_URL) == (
+        "https://ehartanah.lphs.gov.my/projects/Z9EpAevk",
+    )
 
 
 @pytest.mark.parametrize(

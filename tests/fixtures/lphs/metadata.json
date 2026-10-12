@@ -6,7 +6,7 @@
   "sanitization": "One public project card retained. Image/download tokens, developer text, scripts, forms, cookies, and page chrome excluded. No applicant information retained.",
   "expected": {
     "project_urls": [
-      "https://ehartanah.lphs.gov.my/index.php/projects/Z9EpAevk"
+      "https://ehartanah.lphs.gov.my/projects/Z9EpAevk"
     ],
     "name": "RESIDENSI CITRA (PENDAFTARAN LPHS)",
     "area_text": "KLANG, KLANG, SELANGOR",

@@ -1,0 +1,51 @@
+{
+  "fixtures": [
+    {
+      "file": "rsk_list.html",
+      "source_url": "https://ehartanah.lphs.gov.my/projects?projek_type=R01",
+      "captured_at": "2026-10-12T13:04:41.725149+00:00"
+    },
+    {
+      "file": "rsk_page2.html",
+      "source_url": "https://ehartanah.lphs.gov.my/projects?projek_type=R01&page=2",
+      "captured_at": "2026-10-12T13:05:35.061324+00:00"
+    },
+    {
+      "file": "kmm_list.html",
+      "source_url": "https://ehartanah.lphs.gov.my/projects?projek_type=K01",
+      "captured_at": "2026-10-12T13:04:43.623686+00:00"
+    },
+    {
+      "file": "kmm_last.html",
+      "source_url": "https://ehartanah.lphs.gov.my/projects?projek_type=K01&page=7",
+      "captured_at": "2026-10-12T13:05:36.955876+00:00"
+    },
+    {
+      "file": "rsk_unknown.html",
+      "source_url": "https://ehartanah.lphs.gov.my/projects/Z9EpAevk",
+      "captured_at": "2026-10-12T13:03:46.025801+00:00"
+    },
+    {
+      "file": "kmm_open.html",
+      "source_url": "https://ehartanah.lphs.gov.my/projects/a2nGw1lw",
+      "captured_at": "2026-10-12T13:04:21.887841+00:00"
+    },
+    {
+      "file": "rsk_full.html",
+      "source_url": "https://ehartanah.lphs.gov.my/projects/3R90kjvD",
+      "captured_at": "2026-10-12T13:04:59.129743+00:00"
+    },
+    {
+      "file": "rsk_open.html",
+      "source_url": "https://ehartanah.lphs.gov.my/projects/ZJlGaZ97",
+      "captured_at": "2026-10-12T13:05:01.003944+00:00"
+    }
+  ],
+  "sanitization": "Public catalogue cards, pagination and project facts only. Removed developer contacts, images, SVGs, scripts, navigation, forms and unrelated page chrome. No applicant data or session tokens.",
+  "status_evidence": {
+    "kmm_open.html": "Unit terhad — mohon segera: open",
+    "rsk_open.html": "Unit terhad — mohon segera: open",
+    "rsk_unknown.html": "Stock alone: unknown",
+    "rsk_full.html": "Penuh / Tiada Baki is stock, not confirmed application closure: unknown"
+  }
+}

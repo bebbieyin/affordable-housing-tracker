@@ -2,8 +2,8 @@
 
 A React frontend design prototype and a standalone Python Azure Functions app.
 The HTTP API currently exposes a health endpoint only. SQL migrations and
-observation persistence and a collector foundation are implemented. Full portal
-collectors and frontend publishing remain pending. Azure infrastructure is
+observation persistence, the collector foundation, and the LPHS collector are
+implemented. Other portal collectors and frontend publishing remain pending. Azure infrastructure is
 managed with Terraform.
 
 ## Development
@@ -97,10 +97,10 @@ from the same `src/` script root used by the Functions host.
   A failed portal does not stop another portal. Invalid observations are recorded
   as failures without discarding the other successfully parsed observations.
   Database failures propagate instead of being mislabeled as portal failures.
-- `lphs.py`: a small, offline-tested LPHS project-link parser. It discovers
-  official detail URLs without claiming a scheme or application status. The
-  complete Rumah Selangorku / Komersial Mampu Milik collector, pagination, and
-  detailed status interpretation belong to the next ticket.
+- `lphs.py`: collects public Rumah Selangorku and Komersial Mampu Milik
+  catalogues and detail pages, follows category pagination, and deduplicates
+  stable official project IDs. Failed pages retain successful observations and
+  record errors. It reuses the shared runner and SQL persistence.
 
 Each source module must verify its public URLs, terms, robots policy, status
 meanings, and application-date semantics against official sources. Construction
@@ -109,9 +109,11 @@ interpretation of conflicting status/date evidence and precise deadline times.
 Use official IDs only when verified; otherwise preserve the stable official
 project URL. Keep source errors free of credentials and applicant information.
 
-`tests/fixtures/lphs/` includes a sanitized public LPHS card and robots snapshot.
+`tests/fixtures/lphs/` includes sanitized public LPHS catalogues, details and a
+robots snapshot. `collector_metadata.json` records the newer collection fixtures.
+The original `project_card.html` demonstrates conservative link discovery.
 Its metadata records the source URL, capture timestamp, excluded content, and
-expected values. The card has no application status, price, dates, or coordinates;
+expected values. That card has no application status, price, dates, or coordinates;
 these stay unknown. It is a parsing fixture, not a complete project catalog or
 production seed data. Other edge cases use explicitly synthetic test inputs.
 
@@ -122,7 +124,7 @@ uv run --frozen --group test pytest tests/test_collectors.py
 Normal fixture tests perform no network requests. `just test-sql` also checks
 that the collector runner preserves unobserved projects during partial runs and
 continues after a failed source against a dedicated local SQL database.
-This ticket does not add a collection timer or change the public health API.
+Collection runs manually; the public API still exposes only the health endpoint.
 
 ## Database and observation persistence
 
@@ -241,6 +243,35 @@ The Python project version remains independent, matching the reference repo.
 The release workflow uses the built-in GitHub token by default. If branch
 protection blocks release commits, configure `GH_PAT_TOKEN` with repository
 write access and allow that account to push release commits.
+
+## LPHS collection
+
+The source rules, verified application-status meanings, and dated evidence are
+in [LPHS source notes](docs/sources/lphs.md). Available stock and construction
+dates do not establish an application opening. Only the verified apply-now
+message currently maps to `open`; other sampled stock indicators remain
+`unknown`. Missing values remain unknown, and map coordinates come only from
+the official page.
+
+Run a manual collection from the repository root after applying the database
+migrations. Configure `SQL_CONNECTION_STRING` for your target database, or the
+managed-identity variables described below, then run:
+
+```sh
+PYTHONPATH=src uv run --frozen python -m collectors.lphs "$(git rev-parse HEAD)"
+```
+
+This fetches both included LPHS categories and writes projects, historical
+changes, and collection-run outcomes through the existing SQL persistence.
+It prints the stored run ID; inspect `collection_runs` for `success`, `partial`
+or `failed` and any source errors. Existing rows are preserved on failure.
+The command does not apply migrations or schedule future collection.
+
+Offline tests: `uv run --frozen --group test pytest tests/test_lphs.py`.
+SQL integration tests use the separate `housing_test` database through
+`SQL_TEST_CONNECTION_STRING`. Production collection has not been deployed or
+scheduled by this change; the daily timer and Telegram delivery belong to
+Phase 2.
 
 ## ClickUp integration
 
