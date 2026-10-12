@@ -47,7 +47,7 @@ jobs:
             --env ACCEPT_EULA=Y --env MSSQL_PID=Developer \
             --env "MSSQL_SA_PASSWORD=$sql_test_password" \
             mcr.microsoft.com/mssql/server:2022-latest
-          printf 'SQL_TEST_CONNECTION_STRING=Server=localhost,14333;Database=housing_test;UID=sa;PWD=%s;Encrypt=yes;TrustServerCertificate=yes\n' \
+          printf 'SQL_TEST_CONNECTION_STRING=Server=tcp:127.0.0.1,14333;Database=housing_test;UID=sa;PWD=%s;Encrypt=yes;TrustServerCertificate=yes\n' \
             "$sql_test_password" >> "$GITHUB_ENV"
 
       - name: Create test database
