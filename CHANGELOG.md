@@ -1,3 +1,16 @@
+# [1.4.0](https://github.com/bebbieyin/affordable-housing-tracker/compare/v1.3.0...v1.4.0) (2026-10-12)
+
+
+### Bug Fixes
+
+* CU-z8tj1hfjc2 size project card images and restore hero art rule ([74be999](https://github.com/bebbieyin/affordable-housing-tracker/commit/74be99944a891edef54a0429d7f3c777b7fd007e))
+
+
+### Features
+
+* CU-z8tj1hfjc2 add Residensi Wilayah collector ([833142b](https://github.com/bebbieyin/affordable-housing-tracker/commit/833142bd3cf82873a407baf5aeffcea4352ff513))
+* CU-z8tj1hfjc2 show Residensi Wilayah images on project cards ([dea34c0](https://github.com/bebbieyin/affordable-housing-tracker/commit/dea34c04df93f242057e7de5485603b1ba4becea))
+
 # [1.3.0](https://github.com/bebbieyin/affordable-housing-tracker/compare/v1.2.0...v1.3.0) (2026-10-12)
 
 
