@@ -72,6 +72,20 @@ def test_captured_facts(
     assert project.district is None
 
 
+def test_catalogue_card_image_is_kept_only_when_present() -> None:
+    """Cards without an official image stay unknown rather than guessed."""
+    images = rumawip.parse_card_images(fixture("list"), rumawip.PORTAL + "/projek")
+    assert images == {
+        URLS[
+            "open"
+        ]: "https://erumawip.jwp.gov.my/images/imageProjek/6a925611138b4.jpeg"
+    }
+    project = rumawip.parse_project(
+        fixture("open"), URLS["open"], CHECKED_AT, image_url=images[URLS["open"]]
+    )
+    assert project.image_url == images[URLS["open"]]
+
+
 def test_application_dates_and_coordinates() -> None:
     """Read application dates instead of expected construction completion."""
     project = rumawip.parse_project(fixture("open"), URLS["open"], CHECKED_AT)

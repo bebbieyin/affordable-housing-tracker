@@ -8,6 +8,7 @@ export type Project = {
   application_status: "open" | "closed" | "upcoming" | "unknown";
   source_url: string;
   application_url: string | null;
+  image_url: string | null;
   price_min: number | null;
   price_max: number | null;
   application_start: string | null;

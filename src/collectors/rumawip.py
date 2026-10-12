@@ -1,6 +1,7 @@
 """Collect public RUMAWIP / Residensi Wilayah project details."""
 
 import argparse
+import re
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from http import HTTPStatus
@@ -109,6 +110,22 @@ def parse_upcoming_links(html: str, source_url: str) -> set[str]:
     return links
 
 
+def parse_card_images(html: str, source_url: str) -> dict[str, str]:
+    """Read catalogue card images; the detail page does not repeat the URL."""
+    soup = BeautifulSoup(html, "html.parser")
+    images = {}
+    for card in soup.select("a.project-card[href]"):
+        image = card.select_one(".project-card-img[style]")
+        found = (
+            re.search(r"url\(['\"]?(https://[^'\")]+)", str(image["style"]))
+            if image
+            else None
+        )
+        if found:
+            images[project_url(str(card["href"]), source_url)] = found.group(1)
+    return images
+
+
 def application_date(value: str | None) -> date | None:
     """Read the portal's English abbreviated dates; absent dates remain unknown."""
     if value in (None, "Tiada Maklumat", ""):
@@ -118,7 +135,12 @@ def application_date(value: str | None) -> date | None:
 
 
 def parse_project(
-    html: str, source_url: str, observed_at: datetime, *, upcoming: bool = False
+    html: str,
+    source_url: str,
+    observed_at: datetime,
+    *,
+    upcoming: bool = False,
+    image_url: str | None = None,
 ) -> ProjectObservation:
     """Extract official application facts rather than construction or stock dates."""
     soup = BeautifulSoup(html, "html.parser")
@@ -180,6 +202,7 @@ def parse_project(
             scheme="rumawip",
             observed_at=observed_at,
             application_url=canonical_url,
+            image_url=image_url,
             locality=locality,
             state=state,
             application_status=status,
@@ -223,6 +246,7 @@ def collect_projects() -> CollectionResult:
                 page = fetch_page(session, url, policy)
                 links = parse_project_links(page.text, url)
                 upcoming_links = parse_upcoming_links(page.text, url)
+                card_images = parse_card_images(page.text, url)
                 next_page = parse_next_page(page.text, url)
             except (requests.RequestException, ValueError, PermissionError) as error:
                 errors.append(f"Catalogue {url}: {type(error).__name__}: {error}")
@@ -239,6 +263,7 @@ def collect_projects() -> CollectionResult:
                             link,
                             datetime.now(UTC),
                             upcoming=link in upcoming_links,
+                            image_url=card_images.get(link),
                         )
                     )
                 except (

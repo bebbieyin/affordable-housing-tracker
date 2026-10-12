@@ -22,6 +22,7 @@ class ProjectObservation:
     observed_at: datetime
     source_project_id: str | None = None
     application_url: str | None = None
+    image_url: str | None = None
     state: str | None = None
     district: str | None = None
     locality: str | None = None
