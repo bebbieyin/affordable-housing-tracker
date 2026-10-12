@@ -22,6 +22,16 @@ dev-api:
 dev-storage:
     pnpm exec azurite --location .azurite --silent
 
+# Run storage emulation, the API, and the frontend together. Ctrl+C stops all three.
+local-run:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    trap 'kill 0' EXIT
+    just dev-storage &
+    sleep 3
+    just dev-api &
+    just dev
+
 # Check frontend types, production build, and filtering behavior.
 frontend-check:
     pnpm build
