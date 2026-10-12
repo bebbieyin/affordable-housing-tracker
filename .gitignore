@@ -17,4 +17,6 @@ node_modules/
 .env
 .env.*
 !.env.example
+local.settings.json
+.azurite/
 .DS_Store
