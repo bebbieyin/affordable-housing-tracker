@@ -1,5 +1,91 @@
 {
   "prepared_on": "2026-10-13",
-  "kind": "synthetic",
-  "notes": "Invented names, prices, URLs and coordinates using inspected markup structure. These are not dated live captures or production seed data. Captured source fixtures and live collection remain pending PR1MA reuse consent."
+  "kind": "mixed: dated live captures and synthetic edge cases",
+  "notes": "central.html and detail.html are invented synthetic cases, including hypothetical Putrajaya. live_*.html are dated sanitized official captures. Putrajaya had no live projects.",
+  "permission": "User confirmed PR1MA permission on 2026-10-13 in this task.",
+  "fixtures": [
+    {
+      "file": "live_central.html",
+      "source_url": "https://www.pr1ma.my/region/central",
+      "captured_at": "2026-10-12T17:22:47.929070+00:00"
+    },
+    {
+      "file": "live_open.html",
+      "source_url": "https://www.pr1ma.my/properties/bandar-madani-bukit-jalil",
+      "captured_at": "2026-10-12T17:22:49.136162+00:00",
+      "expected": {
+        "source_url": "https://www.pr1ma.my/properties/bandar-madani-bukit-jalil",
+        "name": "BANDAR MADANI BUKIT JALIL",
+        "scheme": "pr1ma",
+        "observed_at": "2026-10-12 17:22:49.136162+00:00",
+        "source_project_id": null,
+        "application_url": "https://www.pr1ma.my/properties/bandar-madani-bukit-jalil",
+        "image_url": "https://prs.pr1ma.my/storage/photos/shares/jpeg/bandarmadanibukitjalil/Bandar_MADANI_Bukit_Jalil-01.jpg",
+        "state": "W.P. Kuala Lumpur",
+        "district": null,
+        "locality": "Bukit Jalil",
+        "application_status": "open",
+        "price_min": null,
+        "price_max": null,
+        "application_start": null,
+        "application_end": null,
+        "latitude": null,
+        "longitude": null
+      }
+    },
+    {
+      "file": "live_unknown.html",
+      "source_url": "https://www.pr1ma.my/properties/residensi-bandar-bukit-mahkota",
+      "captured_at": "2026-10-12T17:22:50.367012+00:00",
+      "expected": {
+        "source_url": "https://www.pr1ma.my/properties/residensi-bandar-bukit-mahkota",
+        "name": "RESIDENSI BANDAR BUKIT MAHKOTA",
+        "scheme": "pr1ma",
+        "observed_at": "2026-10-12 17:22:50.367012+00:00",
+        "source_project_id": null,
+        "application_url": "https://www.pr1ma.my/properties/residensi-bandar-bukit-mahkota",
+        "image_url": "https://prs.pr1ma.my/storage/photos/shares/Property/Project_cover/bandar_bukit_mahkota.jpg",
+        "state": "Selangor",
+        "district": null,
+        "locality": "Kajang",
+        "application_status": "unknown",
+        "price_min": "250857.00",
+        "price_max": null,
+        "application_start": null,
+        "application_end": null,
+        "latitude": "2.883847",
+        "longitude": "101.795520"
+      }
+    },
+    {
+      "file": "live_closed.html",
+      "source_url": "https://www.pr1ma.my/properties/residensi-cyberjaya-2",
+      "captured_at": "2026-10-12T17:22:51.587863+00:00",
+      "expected": {
+        "source_url": "https://www.pr1ma.my/properties/residensi-cyberjaya-2",
+        "name": "RESIDENSI CYBERJAYA 2",
+        "scheme": "pr1ma",
+        "observed_at": "2026-10-12 17:22:51.587863+00:00",
+        "source_project_id": null,
+        "application_url": "https://www.pr1ma.my/properties/residensi-cyberjaya-2",
+        "image_url": "https://prs.pr1ma.my/storage/photos/shares/1/Property/RESIDENSI_CYBERJAYA_2_1.jpg",
+        "state": "Selangor",
+        "district": null,
+        "locality": "Cyberjaya",
+        "application_status": "closed",
+        "price_min": "274000.00",
+        "price_max": null,
+        "application_start": null,
+        "application_end": null,
+        "latitude": "2.900651",
+        "longitude": "101.642143"
+      }
+    },
+    {
+      "file": "robots.txt",
+      "source_url": "https://www.pr1ma.my/robots.txt",
+      "captured_at": "2026-10-12T17:23:16.495932+00:00"
+    }
+  ],
+  "sanitization": "Kept state panels, featured out-of-scope cards, title, badge, project hero, price/details and project map. Omitted scripts, forms, contacts, navigation, footer and marketing descriptions. central.html and detail.html remain synthetic."
 }

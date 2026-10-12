@@ -1,5 +1,6 @@
-"""Exercise scoped PR1MA parsing offline using explicitly synthetic fixtures."""
+"""Exercise scoped PR1MA parsing offline using captured and synthetic fixtures."""
 
+import json
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -19,7 +20,7 @@ URL = pr1ma.PORTAL + "/properties/example-selangor"
 
 
 def fixture(name: str) -> str:
-    """Read synthetic markup; these examples are not live source evidence."""
+    """Read captured or explicitly synthetic markup without network access."""
     return FIXTURES.joinpath(name + ".html").read_text()
 
 
@@ -167,3 +168,46 @@ def test_access_failure_stops_requests(
     assert not result.observations
     assert result.errors
     assert fetch.call_count == 2
+
+
+def test_live_catalogue_scope_and_empty_putrajaya() -> None:
+    """Captured panels retain Central projects and exclude northern featured cards."""
+    projects = pr1ma.parse_catalogue(fixture("live_central"))
+    assert len(projects) == 12
+    assert sum(state == "Selangor" for state, _ in projects.values()) == 7
+    assert sum(state == "W.P. Kuala Lumpur" for state, _ in projects.values()) == 5
+    assert all(state != "W.P. Putrajaya" for state, _ in projects.values())
+    assert all(
+        "meru" not in url and "kepayang" not in url and "teluk-intan" not in url
+        for url in projects
+    )
+
+
+@pytest.mark.parametrize("name", ["live_open", "live_unknown", "live_closed"])
+def test_captured_detail_matches_live_smoke(name: str) -> None:
+    """Saved public facts match the live comparison recorded at capture time."""
+    metadata = json.loads(FIXTURES.joinpath("metadata.json").read_text())
+    record = next(row for row in metadata["fixtures"] if row["file"] == name + ".html")
+    expected = record["expected"]
+    project = pr1ma.parse_project(
+        fixture(name),
+        record["source_url"],
+        datetime.fromisoformat(record["captured_at"]),
+        expected["state"],
+        expected["locality"],
+    )
+    assert project.name == expected["name"]
+    assert project.application_status == expected["application_status"]
+    assert project.price_min == (
+        Decimal(expected["price_min"]) if expected["price_min"] else None
+    )
+    assert project.price_max is None
+    assert project.latitude == (
+        Decimal(expected["latitude"]) if expected["latitude"] else None
+    )
+    assert project.longitude == (
+        Decimal(expected["longitude"]) if expected["longitude"] else None
+    )
+    assert project.image_url == expected["image_url"]
+    assert project.application_start is project.application_end is None
+    assert project.application_url == record["source_url"]

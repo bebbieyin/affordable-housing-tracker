@@ -505,9 +505,11 @@ def test_rumawip_identity_rechecks_and_failures(
 
 def test_pr1ma_rechecks_and_failed_collection(database: Connection) -> None:
     """Repeated URL identities stay unique; failure preserves the last success."""
-    html = (Path(__file__).parent / "fixtures" / "pr1ma" / "detail.html").read_text()
-    url = pr1ma.PORTAL + "/properties/example-selangor"
-    first = pr1ma.parse_project(html, url, CHECKED_AT, "Selangor", "Example Town")
+    html = (Path(__file__).parent / "fixtures" / "pr1ma" / "live_open.html").read_text()
+    url = pr1ma.PORTAL + "/properties/bandar-madani-bukit-jalil"
+    first = pr1ma.parse_project(
+        html, url, CHECKED_AT, "W.P. Kuala Lumpur", "Bukit Jalil"
+    )
     persist_collection(
         database,
         source="pr1ma",
@@ -518,7 +520,9 @@ def test_pr1ma_rechecks_and_failed_collection(database: Connection) -> None:
         commit_sha=COMMIT_SHA,
     )
     later = CHECKED_AT + timedelta(days=1)
-    rechecked = pr1ma.parse_project(html, url, later, "Selangor", "Example Town")
+    rechecked = pr1ma.parse_project(
+        html, url, later, "W.P. Kuala Lumpur", "Bukit Jalil"
+    )
     persist_collection(
         database,
         source="pr1ma",
