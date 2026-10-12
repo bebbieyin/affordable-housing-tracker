@@ -185,7 +185,7 @@ function App() {
             <section className="browse-section" aria-labelledby="browse-title">
               <div className="section-title">
                 <h1 id="browse-title">Find an affordable home</h1>
-                <p>Browse Selangor, Kuala Lumpur and Putrajaya.</p>
+                <p>Browse affordable housing projects in Klang Valley.</p>
               </div>
               <div className="filters">
                 <label className="search-label">
