@@ -5,7 +5,7 @@ from http import HTTPStatus
 
 import azure.functions as func
 
-from src.function_app import app, health
+from function_app import app, health
 
 
 def test_health_response() -> None:

@@ -11,8 +11,9 @@ from typing import Literal
 import pytest
 from mssql_python import Connection, Error, connect
 
-from src.database import apply_migrations
-from src.persistence import ProjectObservation, persist_collection, utc_timestamp
+from collectors.runner import CollectionResult, run_collections
+from database import apply_migrations
+from persistence import ProjectObservation, persist_collection, utc_timestamp
 
 CHECKED_AT = datetime(2026, 10, 12, 1, tzinfo=UTC)
 COMMIT_SHA = "a" * 40
@@ -247,4 +248,64 @@ def test_failed_write_rolls_back_the_entire_run(database: Connection) -> None:
         (Decimal("150000.00"),)
     ]
     assert len(fetch_rows(database, "SELECT run_id FROM dbo.collection_runs")) == 1
+    assert fetch_rows(database, "SELECT history_id FROM dbo.project_history") == []
+
+
+def collect_successful_example() -> CollectionResult:
+    """Return a source-backed observation for the orchestration integration test."""
+    return CollectionResult(observations=(observation(),))
+
+
+def collect_partial_example() -> CollectionResult:
+    """Observe one known project while another detail page is unavailable."""
+    return CollectionResult(
+        observations=(observation(observed_at=CHECKED_AT + timedelta(days=1)),),
+        errors=("Another public project detail page was unavailable",),
+    )
+
+
+def collect_failed_example() -> CollectionResult:
+    """Represent a portal parsing failure without any successful observation."""
+    message = "Official source layout changed"
+    raise ValueError(message)
+
+
+def test_collector_outcomes_preserve_existing_projects(database: Connection) -> None:
+    """Independent portal failures and partial results use real SQL transactions."""
+    persist_collection(
+        database,
+        source="lphs",
+        observations=(observation(), observation(source_project_id="official-02")),
+        started_at=CHECKED_AT,
+        finished_at=CHECKED_AT,
+        status="success",
+        commit_sha=COMMIT_SHA,
+    )
+
+    run_collections(
+        database,
+        [
+            ("unavailable_portal", collect_failed_example),
+            ("lphs", collect_partial_example),
+            ("other_portal", collect_successful_example),
+        ],
+        COMMIT_SHA,
+    )
+
+    assert fetch_rows(
+        database,
+        "SELECT source, status, observed_count, commit_sha FROM dbo.collection_runs "
+        "WHERE source != 'lphs' ORDER BY source",
+    ) == [
+        ("other_portal", "success", 1, COMMIT_SHA),
+        ("unavailable_portal", "failed", 0, COMMIT_SHA),
+    ]
+    assert fetch_rows(
+        database,
+        "SELECT source_project_id, application_status, last_seen "
+        "FROM dbo.projects WHERE source = 'lphs' ORDER BY source_project_id",
+    ) == [
+        ("official-01", "open", utc_timestamp(CHECKED_AT + timedelta(days=1))),
+        ("official-02", "open", utc_timestamp(CHECKED_AT)),
+    ]
     assert fetch_rows(database, "SELECT history_id FROM dbo.project_history") == []

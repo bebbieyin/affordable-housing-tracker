@@ -2,8 +2,9 @@
 
 A React frontend design prototype and a standalone Python Azure Functions app.
 The HTTP API currently exposes a health endpoint only. SQL migrations and
-observation persistence are implemented; collectors and application publishing
-are still pending. Azure infrastructure is managed with Terraform.
+observation persistence and a collector foundation are implemented. Full portal
+collectors and frontend publishing remain pending. Azure infrastructure is
+managed with Terraform.
 
 ## Development
 
@@ -71,6 +72,57 @@ uv export --frozen --no-dev --no-hashes --no-emit-project --output-file src/requ
 type, build, and filter checks. SQL integration tests require a dedicated test
 database and otherwise skip locally. CI creates a local SQL Server container
 and runs them on pull requests and pushes to `main`.
+
+## Collector foundation
+
+`src/collectors/` keeps public fetching, source-specific parsing, normalization,
+and run recording separate from HTTP handlers. Requests is the shared HTTP
+client; BeautifulSoup uses Python's built-in HTML parser. Tests import modules
+from the same `src/` script root used by the Functions host.
+
+- `http.py`: create an identifiable session, load the portal's robots policy
+  once, and fetch permitted pages. Requests have connect/read timeouts, wait
+  at least one second per page, and honor longer crawl delays or request-rate
+  limits. A missing robots file (404) permits public fetching; an inaccessible
+  policy, forbidden page, or rate-limit response stops that source. Redirects
+  stop collection until the canonical URL and policy are verified.
+- `normalization.py`: reuse `ProjectObservation`, clean layout whitespace, keep
+  missing values unknown, convert check times to UTC, and match SQL precision
+  for prices and coordinates. Verified explicit status is preserved; otherwise
+  a complete, valid application-date window uses inclusive Malaysian calendar
+  days. Listing presence alone never means applications are open.
+- `runner.py`: run ordinary source functions, each returning `CollectionResult`
+  with successful observations and safe error summaries. Store a separate
+  success/partial/failure run with its timestamps and code SHA for each portal.
+  A failed portal does not stop another portal. Invalid observations are recorded
+  as failures without discarding the other successfully parsed observations.
+  Database failures propagate instead of being mislabeled as portal failures.
+- `lphs.py`: a small, offline-tested LPHS project-link parser. It discovers
+  official detail URLs without claiming a scheme or application status. The
+  complete Rumah Selangorku / Komersial Mampu Milik collector, pagination, and
+  detailed status interpretation belong to the next ticket.
+
+Each source module must verify its public URLs, terms, robots policy, status
+meanings, and application-date semantics against official sources. Construction
+or sales dates must not be passed as application dates. Source modules own the
+interpretation of conflicting status/date evidence and precise deadline times.
+Use official IDs only when verified; otherwise preserve the stable official
+project URL. Keep source errors free of credentials and applicant information.
+
+`tests/fixtures/lphs/` includes a sanitized public LPHS card and robots snapshot.
+Its metadata records the source URL, capture timestamp, excluded content, and
+expected values. The card has no application status, price, dates, or coordinates;
+these stay unknown. It is a parsing fixture, not a complete project catalog or
+production seed data. Other edge cases use explicitly synthetic test inputs.
+
+```bash
+uv run --frozen --group test pytest tests/test_collectors.py
+```
+
+Normal fixture tests perform no network requests. `just test-sql` also checks
+that the collector runner preserves unobserved projects during partial runs and
+continues after a failed source against a dedicated local SQL database.
+This ticket does not add a collection timer or change the public health API.
 
 ## Database and observation persistence
 
