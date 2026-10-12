@@ -10,6 +10,8 @@ module.exports = {
         "feat",
         "fix",
         "chore",
+        "ui",
+        "infra",
         "refactor",
         "test",
         "revert",

@@ -39,12 +39,4 @@ jobs:
         run: uv sync --frozen --group test
 
       - name: Run pytest
-        run: |
-          uv run --frozen --group test pytest || {
-            result=$?
-            if [ "$result" -eq 5 ]; then
-              echo "::notice::No tests yet; add application tests under tests/."
-            else
-              exit "$result"
-            fi
-          }
+        run: uv run --frozen --group test pytest

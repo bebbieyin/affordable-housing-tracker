@@ -8,7 +8,24 @@ setup:
     pnpm install --frozen-lockfile
 
 # Run all quality checks.
-check: lint security test
+check: lint security test frontend-check
+
+# Open the frontend design preview locally.
+dev:
+    pnpm dev
+
+# Run the standalone Functions API with the project's Python environment.
+dev-api:
+    uv run --frozen func start --script-root src
+
+# Run local Azure Storage emulation without an Azure account.
+dev-storage:
+    pnpm exec azurite --location .azurite --silent
+
+# Check frontend types, production build, and filtering behavior.
+frontend-check:
+    pnpm build
+    pnpm test:frontend
 
 # Run Ruff lint and format checks.
 lint:
@@ -19,15 +36,6 @@ lint:
 security:
     uv run --frozen --group lint bandit -r src tests -s B101
 
-# Run application tests; allow an empty suite during initial setup.
+# Run application tests.
 test:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    uv run --frozen --group test pytest || {
-        result=$?
-        if [ "$result" -eq 5 ]; then
-            echo "No tests yet; add application tests under tests/."
-        else
-            exit "$result"
-        fi
-    }
+    uv run --frozen --group test pytest

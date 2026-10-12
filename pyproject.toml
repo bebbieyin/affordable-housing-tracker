@@ -4,7 +4,9 @@ version = "0.0.0"
 description = "Affordable housing tracker"
 readme = "README.md"
 requires-python = ">=3.12,<3.15"
-dependencies = []
+dependencies = [
+    "azure-functions>=1.25.0",
+]
 
 [dependency-groups]
 lint = [
@@ -68,3 +70,4 @@ docstring-code-line-length = 120
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
