@@ -6,11 +6,16 @@ from collections.abc import Iterator, Sequence
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from pathlib import Path
 from typing import Literal
+from unittest.mock import Mock
 
 import pytest
+import requests
+from bs4 import BeautifulSoup
 from mssql_python import Connection, Error, connect
 
+from collectors import lphs
 from collectors.runner import CollectionResult, run_collections
 from database import apply_migrations
 from persistence import ProjectObservation, persist_collection, utc_timestamp
@@ -309,3 +314,92 @@ def test_collector_outcomes_preserve_existing_projects(database: Connection) -> 
         ("official-02", "open", utc_timestamp(CHECKED_AT)),
     ]
     assert fetch_rows(database, "SELECT history_id FROM dbo.project_history") == []
+
+
+def test_lphs_collector_persists_only_successful_details(
+    database: Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Real source parsing and SQL preserve a failed project's last successful facts."""
+    fixtures = Path(__file__).parent / "fixtures" / "lphs"
+    old_time = CHECKED_AT - timedelta(days=1)
+    rsk_url = lphs.PORTAL + "/projects/Z9EpAevk"
+    kmm_url = lphs.PORTAL + "/projects/a2nGw1lw"
+    rsk = lphs.parse_project(
+        fixtures.joinpath("rsk_unknown.html").read_text(),
+        rsk_url,
+        old_time,
+        lphs.parse_areas(fixtures.joinpath("rsk_list.html").read_text(), lphs.PORTAL)[
+            rsk_url
+        ],
+    )
+    kmm = lphs.parse_project(
+        fixtures.joinpath("kmm_open.html").read_text(),
+        kmm_url,
+        old_time,
+        lphs.parse_areas(fixtures.joinpath("kmm_list.html").read_text(), lphs.PORTAL)[
+            kmm_url
+        ],
+    )
+    persist_collection(
+        database,
+        source="lphs",
+        observations=(rsk, kmm),
+        started_at=old_time,
+        finished_at=old_time,
+        status="success",
+        commit_sha=COMMIT_SHA,
+    )
+    rsk_list = BeautifulSoup(
+        fixtures.joinpath("rsk_list.html").read_text(), "html.parser"
+    )
+    kmm_list = BeautifulSoup(
+        fixtures.joinpath("kmm_list.html").read_text(), "html.parser"
+    )
+    session = Mock()
+    session.__enter__ = Mock(return_value=session)
+    session.__exit__ = Mock(return_value=False)
+    monkeypatch.setattr(lphs, "create_session", Mock(return_value=session))
+    monkeypatch.setattr(lphs, "load_robots", Mock(return_value=object()))
+    monkeypatch.setattr(
+        lphs,
+        "fetch_page",
+        Mock(
+            side_effect=[
+                Mock(text=str(rsk_list.select_one('a[href$="/Z9EpAevk"]'))),
+                requests.HTTPError("503"),
+                Mock(text=str(kmm_list.select_one('a[href$="/a2nGw1lw"]'))),
+                Mock(text=fixtures.joinpath("kmm_open.html").read_text()),
+            ]
+        ),
+    )
+    run_ids = run_collections(database, [("lphs", lphs.collect_projects)], COMMIT_SHA)
+    rows = fetch_rows(
+        database,
+        "SELECT source_project_id, application_status, last_seen FROM dbo.projects "
+        "ORDER BY source_project_id",
+    )
+    stored = {row[0]: row[1:] for row in rows}
+    assert stored["Z9EpAevk"] == ("unknown", utc_timestamp(old_time))
+    assert stored["a2nGw1lw"][0] == "open"
+    assert stored["a2nGw1lw"][1] > utc_timestamp(old_time)
+    with database.cursor() as cursor:
+        cursor.execute(
+            "SELECT status, observed_count, commit_sha FROM dbo.collection_runs "
+            "WHERE run_id = ?",
+            (run_ids["lphs"],),
+        )
+        assert tuple(cursor.fetchone()) == ("partial", 1, COMMIT_SHA)
+    assert fetch_rows(database, "SELECT history_id FROM dbo.project_history") == []
+    # A complete portal outage cannot change either successfully stored project.
+    monkeypatch.setattr(
+        lphs, "load_robots", Mock(side_effect=requests.HTTPError("503"))
+    )
+    run_collections(database, [("lphs", lphs.collect_projects)], COMMIT_SHA)
+    assert (
+        fetch_rows(
+            database,
+            "SELECT source_project_id, application_status, last_seen FROM dbo.projects "
+            "ORDER BY source_project_id",
+        )
+        == rows
+    )
