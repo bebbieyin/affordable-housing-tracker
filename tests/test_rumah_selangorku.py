@@ -1,4 +1,4 @@
-"""Exercise source-backed LPHS fields and collection failures without live requests."""
+"""Test Rumah Selangorku fields and failures without live requests."""
 
 import json
 from datetime import UTC, datetime
@@ -10,13 +10,13 @@ import pytest
 import requests
 from bs4 import BeautifulSoup
 
-from collectors import lphs
-from collectors.lphs import parse_areas, parse_next_page, parse_project
+from collectors import rumah_selangorku
+from collectors.rumah_selangorku import parse_areas, parse_next_page, parse_project
 
-FIXTURES = Path(__file__).parent / "fixtures" / "lphs"
+FIXTURES = Path(__file__).parent / "fixtures" / "rumah_selangorku"
 CHECKED_AT = datetime(2026, 10, 12, 13, tzinfo=UTC)
-RSK_URL = f"{lphs.PORTAL}/projects/Z9EpAevk"
-KMM_URL = f"{lphs.PORTAL}/projects/a2nGw1lw"
+RSK_URL = f"{rumah_selangorku.PORTAL}/projects/Z9EpAevk"
+KMM_URL = f"{rumah_selangorku.PORTAL}/projects/a2nGw1lw"
 
 
 def fixture(name: str) -> str:
@@ -74,7 +74,7 @@ def test_captured_project_facts(  # noqa: PLR0913 - explicit fixture expectation
 ) -> None:
     """Require an explicit apply message; construction dates never become deadlines."""
     project = parse_project(
-        fixture(name), f"{lphs.PORTAL}/projects/{project_id}", CHECKED_AT
+        fixture(name), f"{rumah_selangorku.PORTAL}/projects/{project_id}", CHECKED_AT
     )
     assert project.source_project_id == project_id
     assert project.scheme == scheme
@@ -96,7 +96,9 @@ def test_captured_project_facts(  # noqa: PLR0913 - explicit fixture expectation
 
 def test_catalogue_area_is_not_the_developer_address() -> None:
     """Use card areas despite a conflicting address on the detail page."""
-    areas = parse_areas(fixture("rsk_list"), lphs.PORTAL + "/projects?projek_type=R01")
+    areas = parse_areas(
+        fixture("rsk_list"), rumah_selangorku.PORTAL + "/projects?projek_type=R01"
+    )
     project = parse_project(fixture("rsk_unknown"), RSK_URL, CHECKED_AT, areas[RSK_URL])
     assert (project.locality, project.district, project.state) == (
         "KLANG",
@@ -125,11 +127,15 @@ def test_missing_area_and_tiada_remain_unknown() -> None:
     html = catalogue("rsk_list", "Z9EpAevk").replace(
         "KLANG, KLANG, SELANGOR", "TIADA, KLANG, SELANGOR"
     )
-    assert parse_areas(html, lphs.PORTAL)[RSK_URL] == (None, "KLANG", "SELANGOR")
+    assert parse_areas(html, rumah_selangorku.PORTAL)[RSK_URL] == (
+        None,
+        "KLANG",
+        "SELANGOR",
+    )
     assert (
         parse_areas(
             '<a href="/projects/Z9EpAevk"><div class="hartanah-card"></div></a>',
-            lphs.PORTAL,
+            rumah_selangorku.PORTAL,
         )
         == {}
     )
@@ -137,12 +143,13 @@ def test_missing_area_and_tiada_remain_unknown() -> None:
 
 def test_pagination_preserves_category_and_has_a_real_last_page() -> None:
     """Follow the actual Next control, rather than all numbered/previous links."""
-    url = lphs.PORTAL + "/projects?projek_type=R01"
+    url = rumah_selangorku.PORTAL + "/projects?projek_type=R01"
     assert parse_next_page(fixture("rsk_list"), url) == url + "&page=2"
     assert parse_next_page(fixture("rsk_page2"), url + "&page=2") == url + "&page=3"
     assert (
         parse_next_page(
-            fixture("kmm_last"), lphs.PORTAL + "/projects?projek_type=K01&page=7"
+            fixture("kmm_last"),
+            rumah_selangorku.PORTAL + "/projects?projek_type=K01&page=7",
         )
         is None
     )
@@ -160,7 +167,7 @@ def test_invalid_next_link_stops_collection(href: str) -> None:
     """Do not leave the verified catalogue or loop backwards."""
     html = f'<ul class="pagination"><a aria-label="Next" href="{href}">Next</a></ul>'
     with pytest.raises(ValueError, match="pagination"):
-        parse_next_page(html, lphs.PORTAL + "/projects?projek_type=R01")
+        parse_next_page(html, rumah_selangorku.PORTAL + "/projects?projek_type=R01")
 
 
 @pytest.mark.parametrize(
@@ -173,7 +180,7 @@ def test_invalid_next_link_stops_collection(href: str) -> None:
 )
 def test_changed_markup_or_excluded_category_is_not_an_observation(html: str) -> None:
     """An inaccessible page cannot advance successful observation time."""
-    with pytest.raises(ValueError, match="LPHS detail page"):
+    with pytest.raises(ValueError, match="Rumah Selangorku detail page"):
         parse_project(html, RSK_URL, CHECKED_AT)
 
 
@@ -182,10 +189,10 @@ def install_transport(monkeypatch: pytest.MonkeyPatch, pages: list[object]) -> M
     session = Mock()
     session.__enter__ = Mock(return_value=session)
     session.__exit__ = Mock(return_value=False)
-    monkeypatch.setattr(lphs, "create_session", Mock(return_value=session))
-    monkeypatch.setattr(lphs, "load_robots", Mock(return_value=object()))
+    monkeypatch.setattr(rumah_selangorku, "create_session", Mock(return_value=session))
+    monkeypatch.setattr(rumah_selangorku, "load_robots", Mock(return_value=object()))
     fetch = Mock(side_effect=pages)
-    monkeypatch.setattr(lphs, "fetch_page", fetch)
+    monkeypatch.setattr(rumah_selangorku, "fetch_page", fetch)
     return fetch
 
 
@@ -194,7 +201,7 @@ def test_collection_traverses_pages_deduplicates_and_includes_both_schemes(
 ) -> None:
     """Repeated cards are fetched once, while the next page and category still run."""
     first = catalogue("rsk_list", "Z9EpAevk")
-    second_url = lphs.PORTAL + "/projects?projek_type=R01&page=2"
+    second_url = rumah_selangorku.PORTAL + "/projects?projek_type=R01&page=2"
     first += (
         f'<ul class="pagination"><a aria-label="Next" href="{second_url}">Next</a></ul>'
     )
@@ -208,17 +215,17 @@ def test_collection_traverses_pages_deduplicates_and_includes_both_schemes(
             Mock(text=fixture("kmm_open")),
         ],
     )
-    result = lphs.collect_projects()
+    result = rumah_selangorku.collect_projects()
     assert result.errors == ()
     assert [project.scheme for project in result.observations] == [
         "rumah_selangorku",
         "komersial_mampu_milik",
     ]
     assert [call.args[1] for call in fetch.call_args_list] == [
-        lphs.PORTAL + "/projects?projek_type=R01",
+        rumah_selangorku.PORTAL + "/projects?projek_type=R01",
         RSK_URL,
         second_url,
-        lphs.PORTAL + "/projects?projek_type=K01",
+        rumah_selangorku.PORTAL + "/projects?projek_type=K01",
         KMM_URL,
     ]
 
@@ -238,7 +245,7 @@ def test_failed_catalogue_does_not_stop_other_category(
             Mock(text=fixture("kmm_open")),
         ],
     )
-    result = lphs.collect_projects()
+    result = rumah_selangorku.collect_projects()
     assert len(result.errors) == 1
     assert len(result.observations) == 1
     assert result.observations[0].source_project_id == "a2nGw1lw"
@@ -255,7 +262,7 @@ def test_failed_detail_keeps_successes(monkeypatch: pytest.MonkeyPatch) -> None:
             Mock(text=fixture("kmm_open")),
         ],
     )
-    result = lphs.collect_projects()
+    result = rumah_selangorku.collect_projects()
     assert len(result.errors) == 1
     assert RSK_URL in result.errors[0]
     assert [project.source_project_id for project in result.observations] == [
@@ -267,7 +274,7 @@ def test_fixture_provenance_and_sanitization() -> None:
     """Keep dated official-source evidence without developer contacts or forms."""
     metadata = json.loads(FIXTURES.joinpath("collector_metadata.json").read_text())
     for record in metadata["fixtures"]:
-        assert record["source_url"].startswith(lphs.PORTAL)
+        assert record["source_url"].startswith(rumah_selangorku.PORTAL)
         assert datetime.fromisoformat(record["captured_at"]).tzinfo is not None
         html = FIXTURES.joinpath(record["file"]).read_text()
         assert "MAKLUMAT PEMAJU" not in html
@@ -290,7 +297,7 @@ def test_access_failure_stops_further_portal_requests(
     if during_detail:
         pages.insert(0, Mock(text=catalogue("rsk_list", "Z9EpAevk")))
     fetch = install_transport(monkeypatch, pages)
-    result = lphs.collect_projects()
+    result = rumah_selangorku.collect_projects()
     assert len(result.errors) == 1
     assert result.observations == ()
     assert fetch.call_count == len(pages)

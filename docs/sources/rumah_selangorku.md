@@ -1,4 +1,4 @@
-# LPHS source verification — 12 October 2026
+# Rumah Selangorku source verification — 12 October 2026
 
 The collector reads public, server-rendered HTML from
 <https://ehartanah.lphs.gov.my/projects>. It does not sign in, submit an
@@ -61,11 +61,11 @@ application, download applicant documents, or use protected endpoints.
   complete application-date window was found in the sampled public pages.
   There is therefore no verified LPHS mapping for `closed` or `upcoming` yet.
   Those statuses remain supported by shared normalization/persistence tests;
-  the LPHS parser conservatively emits `unknown` for unverified evidence.
+  the Rumah Selangorku parser conservatively emits `unknown` for unverified evidence.
 
 ## Evidence and verification
 
-`tests/fixtures/lphs/collector_metadata.json` records individual source URLs,
+`tests/fixtures/rumah_selangorku/collector_metadata.json` records individual source URLs,
 actual capture timestamps and sanitization. Fixtures cover both categories,
 explicit apply-now messages, ambiguous and exhausted stock, real pagination,
 missing coordinates, and construction dates. Modified fixture copies in tests

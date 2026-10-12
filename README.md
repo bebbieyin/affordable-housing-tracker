@@ -2,7 +2,7 @@
 
 A React frontend design prototype and a standalone Python Azure Functions app.
 The HTTP API currently exposes a health endpoint only. SQL migrations and
-observation persistence, the collector foundation, and the LPHS collector are
+observation persistence, the collector foundation, and the Rumah Selangorku collector are
 implemented. Other portal collectors and frontend publishing remain pending. Azure infrastructure is
 managed with Terraform.
 
@@ -97,7 +97,7 @@ from the same `src/` script root used by the Functions host.
   A failed portal does not stop another portal. Invalid observations are recorded
   as failures without discarding the other successfully parsed observations.
   Database failures propagate instead of being mislabeled as portal failures.
-- `lphs.py`: collects public Rumah Selangorku and Komersial Mampu Milik
+- `rumah_selangorku.py`: collects public Rumah Selangorku and Komersial Mampu Milik
   catalogues and detail pages, follows category pagination, and deduplicates
   stable official project IDs. Failed pages retain successful observations and
   record errors. It reuses the shared runner and SQL persistence.
@@ -109,7 +109,7 @@ interpretation of conflicting status/date evidence and precise deadline times.
 Use official IDs only when verified; otherwise preserve the stable official
 project URL. Keep source errors free of credentials and applicant information.
 
-`tests/fixtures/lphs/` includes sanitized public LPHS catalogues, details and a
+`tests/fixtures/rumah_selangorku/` includes sanitized public LPHS catalogues, details and a
 robots snapshot. `collector_metadata.json` records the newer collection fixtures.
 The original `project_card.html` demonstrates conservative link discovery.
 Its metadata records the source URL, capture timestamp, excluded content, and
@@ -244,10 +244,10 @@ The release workflow uses the built-in GitHub token by default. If branch
 protection blocks release commits, configure `GH_PAT_TOKEN` with repository
 write access and allow that account to push release commits.
 
-## LPHS collection
+## Rumah Selangorku collection
 
 The source rules, verified application-status meanings, and dated evidence are
-in [LPHS source notes](docs/sources/lphs.md). Available stock and construction
+in [Rumah Selangorku source notes](docs/sources/rumah_selangorku.md). Available stock and construction
 dates do not establish an application opening. Only the verified apply-now
 message currently maps to `open`; other sampled stock indicators remain
 `unknown`. Missing values remain unknown, and map coordinates come only from
@@ -258,16 +258,16 @@ migrations. Configure `SQL_CONNECTION_STRING` for your target database, or the
 managed-identity variables described below, then run:
 
 ```sh
-PYTHONPATH=src uv run --frozen python -m collectors.lphs "$(git rev-parse HEAD)"
+PYTHONPATH=src uv run --frozen python -m collectors.rumah_selangorku "$(git rev-parse HEAD)"
 ```
 
-This fetches both included LPHS categories and writes projects, historical
+This fetches Rumah Selangorku and Komersial Mampu Milik and writes projects, historical
 changes, and collection-run outcomes through the existing SQL persistence.
 It prints the stored run ID; inspect `collection_runs` for `success`, `partial`
 or `failed` and any source errors. Existing rows are preserved on failure.
 The command does not apply migrations or schedule future collection.
 
-Offline tests: `uv run --frozen --group test pytest tests/test_lphs.py`.
+Offline tests: `uv run --frozen --group test pytest tests/test_rumah_selangorku.py`.
 SQL integration tests use the separate `housing_test` database through
 `SQL_TEST_CONNECTION_STRING`. Production collection has not been deployed or
 scheduled by this change; the daily timer and Telegram delivery belong to

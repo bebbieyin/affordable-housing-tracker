@@ -14,12 +14,12 @@ import requests
 from bs4 import BeautifulSoup
 
 from collectors import http, runner
-from collectors.lphs import parse_project_links
 from collectors.normalization import normalize_observation
+from collectors.rumah_selangorku import parse_project_links
 from collectors.runner import CollectionResult, run_collections
 from persistence import ProjectObservation
 
-FIXTURES = Path(__file__).parent / "fixtures" / "lphs"
+FIXTURES = Path(__file__).parent / "fixtures" / "rumah_selangorku"
 SOURCE_URL = "https://ehartanah.lphs.gov.my/index.php?opt=project_list"
 PROJECT_URL = "https://ehartanah.lphs.gov.my/index.php/projects/Z9EpAevk"
 CHECKED_AT = datetime(2026, 10, 12, 1, tzinfo=UTC)
@@ -176,7 +176,7 @@ def test_http_errors_and_redirects_are_not_parsed_as_data(
             http.fetch_page(session, SOURCE_URL, policy())
 
 
-def test_lphs_project_links_match_the_captured_fixture() -> None:
+def test_rumah_selangorku_project_links_match_the_captured_fixture() -> None:
     """Parse the source module offline using provenance and expected official links."""
     metadata = json.loads(FIXTURES.joinpath("metadata.json").read_text())
     html = FIXTURES.joinpath("project_card.html").read_text()
@@ -192,7 +192,9 @@ def test_lphs_project_links_match_the_captured_fixture() -> None:
     assert soup.find_all(["script", "form", "input", "img"]) == []
 
 
-def test_lphs_relative_links_are_resolved_and_duplicates_are_removed() -> None:
+def test_rumah_selangorku_relative_links_are_resolved_and_duplicates_are_removed() -> (
+    None
+):
     """Preserve the official stable URL without relying on the project name."""
     html = FIXTURES.joinpath("project_card.html").read_text()
     relative = html.replace(PROJECT_URL, "/index.php/projects/Z9EpAevk")
@@ -209,11 +211,11 @@ def test_lphs_relative_links_are_resolved_and_duplicates_are_removed() -> None:
         '<a href="https://other.example/project"><div class="hartanah-card"></div></a>',
     ],
 )
-def test_lphs_changed_markup_does_not_become_a_successful_empty_collection(
+def test_rumah_selangorku_changed_markup_does_not_become_a_successful_empty_collection(
     html: str,
 ) -> None:
     """Reject an unreadable or unrelated source page instead of inferring closures."""
-    with pytest.raises(ValueError, match="LPHS"):
+    with pytest.raises(ValueError, match="Rumah Selangorku"):
         parse_project_links(html, SOURCE_URL)
 
 
@@ -342,10 +344,15 @@ def test_one_failed_portal_does_not_stop_the_next_portal(
     connection = Mock()
 
     run_ids = run_collections(
-        connection, [("unavailable_portal", broken), ("lphs", healthy)], COMMIT_SHA
+        connection,
+        [("unavailable_portal", broken), ("rumah_selangorku", healthy)],
+        COMMIT_SHA,
     )
 
-    assert run_ids == {"unavailable_portal": "failed-run", "lphs": "successful-run"}
+    assert run_ids == {
+        "unavailable_portal": "failed-run",
+        "rumah_selangorku": "successful-run",
+    }
     failed = writer.call_args_list[0].kwargs
     assert failed["status"] == "failed"
     assert failed["observations"] == []
@@ -372,7 +379,7 @@ def test_partial_collection_keeps_successful_observations(
         )
     )
 
-    run_collections(Mock(), [("lphs", collect)], COMMIT_SHA)
+    run_collections(Mock(), [("rumah_selangorku", collect)], COMMIT_SHA)
 
     saved = writer.call_args.kwargs
     assert saved["status"] == "partial"
@@ -389,7 +396,9 @@ def test_verified_empty_result_is_successful_and_has_no_observations(
     monkeypatch.setattr(runner, "persist_collection", writer)
 
     run_collections(
-        Mock(), [("lphs", Mock(return_value=CollectionResult()))], COMMIT_SHA
+        Mock(),
+        [("rumah_selangorku", Mock(return_value=CollectionResult()))],
+        COMMIT_SHA,
     )
 
     assert writer.call_args.kwargs["status"] == "success"
@@ -405,5 +414,7 @@ def test_database_failure_is_not_misreported_as_a_portal_failure(
 
     with pytest.raises(RuntimeError, match="Database unavailable"):
         run_collections(
-            Mock(), [("lphs", Mock(return_value=CollectionResult()))], COMMIT_SHA
+            Mock(),
+            [("rumah_selangorku", Mock(return_value=CollectionResult()))],
+            COMMIT_SHA,
         )
