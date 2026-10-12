@@ -89,6 +89,8 @@ run "cost_and_access_controls" {
     condition = (
       !azurerm_storage_account.functions.shared_access_key_enabled &&
       !azurerm_storage_account.functions.allow_nested_items_to_be_public &&
+      azurerm_function_app_flex_consumption.api.app_settings["AzureWebJobsStorage"] == "" &&
+      azurerm_function_app_flex_consumption.api.app_settings["AzureWebJobsStorage__credential"] == "managedidentity" &&
       azurerm_storage_account.functions.network_rules[0].default_action == "Deny" &&
       azurerm_mssql_server.app.azuread_administrator[0].azuread_authentication_only
     )

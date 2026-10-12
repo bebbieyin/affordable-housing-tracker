@@ -1,0 +1,250 @@
+"""Exercise migrations and observation persistence against a real test SQL server."""
+
+import json
+import os
+from collections.abc import Iterator, Sequence
+from dataclasses import replace
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
+from typing import Literal
+
+import pytest
+from mssql_python import Connection, Error, connect
+
+from src.database import apply_migrations
+from src.persistence import ProjectObservation, persist_collection, utc_timestamp
+
+CHECKED_AT = datetime(2026, 10, 12, 1, tzinfo=UTC)
+COMMIT_SHA = "a" * 40
+
+
+@pytest.fixture(scope="module")
+def migrated_database() -> Iterator[Connection]:
+    """Apply migrations to the explicitly configured housing_test database."""
+    configuration = os.environ.get("SQL_TEST_CONNECTION_STRING")
+    if configuration is None:
+        pytest.skip("Set SQL_TEST_CONNECTION_STRING for SQL integration tests")
+    connection = connect(configuration)
+    cursor = connection.cursor()
+    cursor.execute("SELECT DB_NAME()")
+    assert cursor.fetchone()[0] == "housing_test", (
+        "Use a dedicated housing_test database"
+    )
+    cursor.close()
+    apply_migrations(connection)
+    yield connection
+    connection.close()
+
+
+@pytest.fixture
+def database(migrated_database: Connection) -> Connection:
+    """Clear only test data between cases, retaining the migrated schema."""
+    with migrated_database.cursor() as cursor:
+        cursor.execute("DELETE dbo.project_history")
+        cursor.execute("DELETE dbo.projects")
+        cursor.execute("DELETE dbo.collection_runs")
+    migrated_database.commit()
+    return migrated_database
+
+
+def observation(**changes: object) -> ProjectObservation:
+    """Create an official observation with optional field changes."""
+    project = ProjectObservation(
+        source_project_id="official-01",
+        source_url="https://official.example/projects/01",
+        name="Projek Rumah Contoh",
+        scheme="rumah_selangorku",
+        state="Selangor",
+        district="Petaling",
+        application_status="open",
+        price_min=Decimal("150000.00"),
+        application_start=date(2026, 10, 1),
+        observed_at=CHECKED_AT,
+    )
+    return replace(project, **changes)
+
+
+def save_run(
+    connection: Connection,
+    observations: Sequence[ProjectObservation],
+    status: Literal["success", "partial", "failed"] = "success",
+) -> str:
+    """Persist a collection with known UTC timestamps and code version."""
+    return persist_collection(
+        connection,
+        source="official_portal",
+        observations=observations,
+        started_at=CHECKED_AT - timedelta(minutes=1),
+        finished_at=CHECKED_AT + timedelta(minutes=1),
+        status=status,
+        error=None if status == "success" else "Portal collection incomplete",
+        commit_sha=COMMIT_SHA,
+    )
+
+
+def fetch_rows(connection: Connection, sql: str) -> list[tuple[object, ...]]:
+    """Read test assertions without changing persisted values."""
+    with connection.cursor() as cursor:
+        cursor.execute(sql)
+        return [tuple(row) for row in cursor.fetchall()]
+
+
+def test_migrations_are_repeatable(database: Connection) -> None:
+    """Applying the same migration twice keeps one ledger record and all tables."""
+    apply_migrations(database)
+    assert fetch_rows(database, "SELECT name FROM dbo.schema_migrations") == [
+        ("001_observations.sql",)
+    ]
+    assert len(fetch_rows(database, "SELECT name FROM sys.tables")) == 4  # noqa: PLR2004
+
+
+def test_repeat_observation_updates_check_time_without_history(
+    database: Connection,
+) -> None:
+    """Stable identities and unchanged values do not produce duplicates or changes."""
+    save_run(database, [observation()])
+    later = CHECKED_AT + timedelta(days=1)
+    save_run(database, [observation(observed_at=later, price_min=Decimal(150000))])
+
+    assert fetch_rows(
+        database,
+        "SELECT name, first_seen, last_seen, price_min, application_start, latitude "
+        "FROM dbo.projects",
+    ) == [
+        (
+            "Projek Rumah Contoh",
+            utc_timestamp(CHECKED_AT),
+            utc_timestamp(later),
+            Decimal("150000.00"),
+            date(2026, 10, 1),
+            None,
+        )
+    ]
+    assert fetch_rows(database, "SELECT history_id FROM dbo.project_history") == []
+
+
+def test_changes_preserve_previous_values(database: Connection) -> None:
+    """Official price and status changes retain the previous successful snapshot."""
+    save_run(database, [observation()])
+    later = CHECKED_AT + timedelta(days=1)
+    run_id = save_run(
+        database,
+        [
+            observation(
+                observed_at=later,
+                price_min=Decimal(160000),
+                application_status="closed",
+            )
+        ],
+    )
+    history = fetch_rows(
+        database,
+        "SELECT previous_values, current_values, observed_at, "
+        "CONVERT(varchar(36), run_id) "
+        "FROM dbo.project_history",
+    )
+    assert len(history) == 1
+    previous, current, timestamp, saved_run_id = history[0]
+    assert json.loads(previous)["price_min"] == "150000.00"
+    assert json.loads(previous)["application_status"] == "open"
+    assert json.loads(current)["application_status"] == "closed"
+    assert timestamp == utc_timestamp(later)
+    assert saved_run_id.lower() == run_id
+
+
+def test_identical_names_remain_distinct(database: Connection) -> None:
+    """Use official IDs and stable source URLs rather than project names."""
+    save_run(
+        database,
+        [
+            observation(),
+            observation(source_project_id="official-02"),
+            observation(
+                source_project_id=None,
+                source_url="https://official.example/projects/03",
+            ),
+            observation(
+                source_project_id=None,
+                source_url="https://official.example/projects/04",
+            ),
+        ],
+    )
+    save_run(
+        database,
+        [
+            observation(
+                source_project_id=None,
+                source_url="https://official.example/projects/03",
+            )
+        ],
+    )
+    projects = fetch_rows(database, "SELECT project_id FROM dbo.projects")
+    assert len(projects) == 4  # noqa: PLR2004
+
+
+def test_failed_and_partial_runs_preserve_unobserved_projects(
+    database: Connection,
+) -> None:
+    """Failed collections and absent projects never create false closures."""
+    save_run(database, [observation(), observation(source_project_id="official-02")])
+    later = CHECKED_AT + timedelta(days=1)
+    failed_id = save_run(database, [observation(application_status="closed")], "failed")
+    save_run(database, [observation(observed_at=later)], "partial")
+
+    assert fetch_rows(
+        database,
+        "SELECT source_project_id, application_status, last_seen "
+        "FROM dbo.projects ORDER BY source_project_id",
+    ) == [
+        ("official-01", "open", utc_timestamp(later)),
+        ("official-02", "open", utc_timestamp(CHECKED_AT)),
+    ]
+    runs = fetch_rows(
+        database,
+        "SELECT CONVERT(varchar(36), run_id), started_at, finished_at, status, "
+        "observed_count, error, commit_sha FROM dbo.collection_runs",
+    )
+    failed = next(row for row in runs if row[0].lower() == failed_id)
+    assert failed[1:] == (
+        utc_timestamp(CHECKED_AT - timedelta(minutes=1)),
+        utc_timestamp(CHECKED_AT + timedelta(minutes=1)),
+        "failed",
+        0,
+        "Portal collection incomplete",
+        COMMIT_SHA,
+    )
+    assert fetch_rows(database, "SELECT history_id FROM dbo.project_history") == []
+
+
+def test_unknown_values_and_unicode_round_trip(database: Connection) -> None:
+    """Unknown source values stay NULL and text is stored without losing Unicode."""
+    save_run(
+        database,
+        [
+            observation(
+                name="Residensi 示例", application_status="unknown", price_min=None
+            )
+        ],
+    )
+    assert fetch_rows(
+        database,
+        "SELECT name, application_status, price_min, longitude FROM dbo.projects",
+    ) == [("Residensi 示例", "unknown", None, None)]
+
+
+def test_failed_write_rolls_back_the_entire_run(database: Connection) -> None:
+    """A persistence error leaves no partial project updates or successful run."""
+    save_run(database, [observation()])
+    with pytest.raises(Error):
+        save_run(
+            database,
+            [
+                observation(price_min=Decimal(160000)),
+                observation(source_project_id="official-02", name="x" * 513),
+            ],
+        )
+    assert fetch_rows(database, "SELECT price_min FROM dbo.projects") == [
+        (Decimal("150000.00"),)
+    ]
+    assert len(fetch_rows(database, "SELECT run_id FROM dbo.collection_runs")) == 1
+    assert fetch_rows(database, "SELECT history_id FROM dbo.project_history") == []

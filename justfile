@@ -40,6 +40,15 @@ security:
 test:
     uv run --frozen --group test pytest
 
+# Run integration tests against a dedicated local housing_test SQL database.
+test-sql:
+    test -n "$SQL_TEST_CONNECTION_STRING"
+    uv run --frozen --group test pytest tests/test_persistence.py
+
+# Apply version-controlled migrations with an administrator SQL connection.
+db-migrate:
+    uv run --frozen python -m src.database
+
 # Check Terraform without accessing Azure or initializing remote state.
 infra-check:
     terraform fmt -check -recursive infra

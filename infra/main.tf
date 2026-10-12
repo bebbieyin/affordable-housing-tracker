@@ -186,6 +186,8 @@ resource "azurerm_function_app_flex_consumption" "api" {
 
   # No always_ready block: instances scale to zero.
   app_settings = {
+    # Suppress AzureRM's key-based default so the identity settings take effect.
+    AzureWebJobsStorage                       = ""
     AzureWebJobsStorage__accountName          = azurerm_storage_account.functions.name
     AzureWebJobsStorage__credential           = "managedidentity"
     AzureWebJobsStorage__clientId             = azurerm_user_assigned_identity.functions.client_id
@@ -264,7 +266,7 @@ resource "azapi_resource" "database" {
   tags      = local.tags
   body = {
     sku = {
-      name     = "GP_S_Gen5_2"
+      name     = "GP_S_Gen5"
       tier     = "GeneralPurpose"
       family   = "Gen5"
       capacity = 2
