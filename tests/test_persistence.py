@@ -16,10 +16,13 @@ from bs4 import BeautifulSoup
 from mssql_python import Connection, Error, connect
 
 from collectors import pr1ma, residensi_madani, rumah_selangorku, rumawip
+from collectors.__main__ import collect_all
 from collectors.runner import CollectionResult, run_collections
 from database import apply_migrations
 from listings import get_project, list_projects
 from persistence import ProjectObservation, persist_collection, utc_timestamp
+from source_health import list_source_health
+from tests.test_collection import install_portals
 
 CHECKED_AT = datetime(2026, 10, 12, 1, tzinfo=UTC)
 COMMIT_SHA = "a" * 40
@@ -602,3 +605,116 @@ def test_madani_rechecks_and_failure_preserve_observations(
         )
         == rows
     )
+
+
+def test_combined_refresh_rechecks_partial_and_failed_sources(
+    database: Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """All actual fixture collectors persist safely across repeat and failed runs."""
+    install_portals(monkeypatch)
+    initial = collect_all(database, COMMIT_SHA)
+    assert set(initial) == {"rumah_selangorku", "rumawip", "pr1ma", "residensi_madani"}
+    assert all(run["status"] == "success" for run in list_source_health(database))
+    identities = fetch_rows(
+        database,
+        "SELECT source, identity_key, project_id FROM dbo.projects "
+        "ORDER BY source, identity_key",
+    )
+    install_portals(monkeypatch)
+    repeated = collect_all(database, COMMIT_SHA)
+    assert all(initial[source] != repeated[source] for source in initial)
+    assert (
+        fetch_rows(
+            database,
+            "SELECT source, identity_key, project_id FROM dbo.projects "
+            "ORDER BY source, identity_key",
+        )
+        == identities
+    )
+    assert not fetch_rows(database, "SELECT history_id FROM dbo.project_history")
+    previous_pr1ma = fetch_rows(
+        database,
+        "SELECT application_status, last_seen FROM dbo.projects WHERE source = 'pr1ma'",
+    )
+    previous_kmm = fetch_rows(
+        database,
+        "SELECT application_status, last_seen FROM dbo.projects "
+        "WHERE scheme = 'komersial_mampu_milik'",
+    )
+    previous_madani = fetch_rows(
+        database,
+        "SELECT last_run_id FROM dbo.projects WHERE source = 'residensi_madani'",
+    )
+    project = rumah_selangorku.parse_project(
+        (
+            Path(__file__).parent / "fixtures" / "rumah_selangorku" / "rsk_unknown.html"
+        ).read_text(),
+        rumah_selangorku.PORTAL + "/projects/Z9EpAevk",
+        datetime.now(UTC),
+        rumah_selangorku.parse_areas(
+            (
+                Path(__file__).parent
+                / "fixtures"
+                / "rumah_selangorku"
+                / "rsk_list.html"
+            ).read_text(),
+            rumah_selangorku.PORTAL,
+        )[rumah_selangorku.PORTAL + "/projects/Z9EpAevk"],
+    )
+    install_portals(monkeypatch)
+    monkeypatch.setattr(
+        rumah_selangorku,
+        "collect_projects",
+        Mock(return_value=CollectionResult((project,), ("KMM detail unavailable",))),
+    )
+    monkeypatch.setattr(
+        pr1ma, "collect_projects", Mock(side_effect=requests.Timeout("catalogue"))
+    )
+    latest = collect_all(database, COMMIT_SHA)
+    outcomes = {run["source"]: run for run in list_source_health(database)}
+    assert outcomes["pr1ma"]["status"] == "failed"
+    assert outcomes["pr1ma"]["observed_count"] == 0
+    assert outcomes["rumah_selangorku"]["status"] == "partial"
+    assert outcomes["rumah_selangorku"]["observed_count"] == 1
+    assert outcomes["residensi_madani"]["status"] == "success"
+    assert all(run["commit_sha"] == COMMIT_SHA for run in outcomes.values())
+    assert all(run["run_id"] == latest[source] for source, run in outcomes.items())
+    assert all(run["started_at"].endswith("+00:00") for run in outcomes.values())
+    assert all("error" not in run for run in outcomes.values())
+    assert (
+        fetch_rows(
+            database,
+            "SELECT application_status, last_seen FROM dbo.projects "
+            "WHERE source = 'pr1ma'",
+        )
+        == previous_pr1ma
+    )
+    assert (
+        fetch_rows(
+            database,
+            "SELECT application_status, last_seen FROM dbo.projects "
+            "WHERE scheme = 'komersial_mampu_milik'",
+        )
+        == previous_kmm
+    )
+    assert (
+        fetch_rows(
+            database,
+            "SELECT last_run_id FROM dbo.projects WHERE source = 'residensi_madani'",
+        )
+        != previous_madani
+    )
+    assert (
+        fetch_rows(
+            database,
+            "SELECT source, identity_key, project_id FROM dbo.projects "
+            "ORDER BY source, identity_key",
+        )
+        == identities
+    )
+    assert not fetch_rows(database, "SELECT history_id FROM dbo.project_history")
+
+
+def test_source_health_before_initial_collection(database: Connection) -> None:
+    """An uncollected database has no invented successful source outcomes."""
+    assert list_source_health(database) == []

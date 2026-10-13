@@ -50,6 +50,10 @@ security:
 test:
     uv run --frozen --group test pytest
 
+# Refresh stored listings from all four official portals with the current Git SHA.
+collect:
+    PYTHONPATH=src uv run --frozen python -m collectors "$(git rev-parse HEAD)"
+
 # Run integration tests against a dedicated local housing_test SQL database.
 test-sql:
     test -n "$SQL_TEST_CONNECTION_STRING"

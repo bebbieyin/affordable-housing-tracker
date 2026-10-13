@@ -1,0 +1,41 @@
+"""Refresh stored listings from all four verified official portals."""
+
+import argparse
+import json
+
+from mssql_python import Connection
+
+from collectors import pr1ma, residensi_madani, rumah_selangorku, rumawip
+from collectors.runner import run_collections
+from database import connect_database
+
+
+def collect_all(connection: Connection, commit_sha: str) -> dict[str, str]:
+    """Run each portal independently using the shared run recorder."""
+    return run_collections(
+        connection,
+        [
+            ("rumah_selangorku", rumah_selangorku.collect_projects),
+            ("rumawip", rumawip.collect_projects),
+            ("pr1ma", pr1ma.collect_projects),
+            ("residensi_madani", residensi_madani.collect_projects),
+        ],
+        commit_sha,
+    )
+
+
+def main() -> None:
+    """Persist a manual refresh and print the run ID for each source."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("commit_sha", help="Git commit SHA of the running collectors")
+    arguments = parser.parse_args()
+    connection = connect_database()
+    try:
+        run_ids = collect_all(connection, arguments.commit_sha)
+        print(json.dumps(run_ids, indent=2))  # noqa: T201 - CLI output
+    finally:
+        connection.close()
+
+
+if __name__ == "__main__":
+    main()
