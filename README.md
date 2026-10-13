@@ -70,8 +70,13 @@ The frontend fetches stored confirmed-open projects from `GET /api/projects`.
 `GET /api/projects/{project_id}` returns an individual stored project, including
 projects whose status has changed; an unknown ID returns 404. Database outages
 return 503 rather than an empty list. Neither endpoint scrapes portals.
-Search (project name, locality, district, or state), scheme, and state filters
-run on the fetched listings in the frontend.
+The listing endpoint accepts combined `scheme`, `area`, and `search` query
+parameters. Area matches state, district, or locality; search matches project
+name and those area fields. It also supports `GET /api/filters` for distinct
+stored schemes and area values. `GET /api/projects/{project_id}/history` returns
+persisted changes in observation order, or 404 for an unknown project. `GET
+/api/sources` exposes the latest stored collection outcome per source; use each
+project's `last_seen` timestamp to show its successful observation age.
 
 Copy `frontend/.env.example` to `frontend/.env.local` to configure
 `VITE_API_URL`. It defaults to `http://localhost:7071/api` for local development.
@@ -224,7 +229,8 @@ the suffix changes.
 
 For integration tests, use a separate SQL Server Developer container/database
 named `housing_test`. Generate a local-only password; bind its port to localhost.
-Set `SQL_TEST_CONNECTION_STRING` to that database's connection string, then run:
+Set `SQL_TEST_CONNECTION_STRING` in the ignored repository-root `.env` file,
+then run:
 
 ```bash
 just test-sql

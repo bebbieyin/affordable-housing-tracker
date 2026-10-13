@@ -7,7 +7,7 @@ import azure.functions as func
 from mssql_python import Error
 
 from database import connect_database
-from listings import get_project, list_projects
+from listings import get_project, get_project_history, list_filters, search_projects
 from source_health import list_source_health
 
 logger = logging.getLogger(__name__)
@@ -22,18 +22,42 @@ def health(req: func.HttpRequest) -> func.HttpResponse:  # noqa: ARG001
 
 
 @app.route(route="projects", methods=["GET"])
-def projects(req: func.HttpRequest) -> func.HttpResponse:  # noqa: ARG001
+def projects(req: func.HttpRequest) -> func.HttpResponse:
     """Serve confirmed open listings from SQL."""
     try:
         connection = connect_database()
         try:
-            result = list_projects(connection)
+            result = search_projects(
+                connection,
+                scheme=req.params.get("scheme"),
+                area=req.params.get("area"),
+                search=req.params.get("search"),
+            )
         finally:
             connection.close()
     except (Error, KeyError):
         logger.error("Project listing database unavailable")  # noqa: TRY400 - omit connection credentials
         return func.HttpResponse(
             '{"error": "Listings are temporarily unavailable"}',
+            status_code=503,
+            mimetype="application/json",
+        )
+    return func.HttpResponse(json.dumps(result), mimetype="application/json")
+
+
+@app.route(route="filters", methods=["GET"])
+def filters(req: func.HttpRequest) -> func.HttpResponse:  # noqa: ARG001
+    """Serve available scheme and area filter values from SQL."""
+    try:
+        connection = connect_database()
+        try:
+            result = list_filters(connection)
+        finally:
+            connection.close()
+    except (Error, KeyError):
+        logger.error("Project filters database unavailable")  # noqa: TRY400
+        return func.HttpResponse(
+            '{"error": "Project filters are temporarily unavailable"}',
             status_code=503,
             mimetype="application/json",
         )
@@ -54,6 +78,32 @@ def project_detail(req: func.HttpRequest) -> func.HttpResponse:
         logger.error("Project detail database unavailable")  # noqa: TRY400 - omit connection credentials
         return func.HttpResponse(
             '{"error": "Project details are temporarily unavailable"}',
+            status_code=503,
+            mimetype="application/json",
+        )
+    if result is None:
+        return func.HttpResponse(
+            '{"error": "Project not found"}',
+            status_code=404,
+            mimetype="application/json",
+        )
+    return func.HttpResponse(json.dumps(result), mimetype="application/json")
+
+
+@app.route(route="projects/{project_id:long}/history", methods=["GET"])
+def project_history(req: func.HttpRequest) -> func.HttpResponse:
+    """Serve stored historical changes for a project."""
+    project_id = int(req.route_params["project_id"])
+    try:
+        connection = connect_database()
+        try:
+            result = get_project_history(connection, project_id)
+        finally:
+            connection.close()
+    except (Error, KeyError):
+        logger.error("Project history database unavailable")  # noqa: TRY400
+        return func.HttpResponse(
+            '{"error": "Project history is temporarily unavailable"}',
             status_code=503,
             mimetype="application/json",
         )
