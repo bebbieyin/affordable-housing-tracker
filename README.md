@@ -42,6 +42,11 @@ run a collection. For local SQL Server, start its Docker container and set
 The Functions host reads that setting automatically. Migration and collector
 CLI commands instead read the shell environment; set `SQL_CONNECTION_STRING`
 there when running those commands. Keep the local settings file private.
+
+Collector failure alerts go to Telegram, not the website. Set `TELEGRAM_BOT_TOKEN`
+and `TELEGRAM_CHAT_ID` in the collector's environment (for Azure, as app
+settings or Key Vault references). A `partial` or `failed` run sends one message
+naming the source and its errors. Without both settings, no alert is sent.
 Starting only `just dev` will show an unavailable-listings error because Vite
 does not start the API or database.
 
