@@ -68,13 +68,13 @@ def test_explicit_empty_state_and_missing_markup() -> None:
     [
         ("Open For Registration", "open"),
         ("Fully Sold", "closed"),
-        ("Open for Sale", "unknown"),
-        ("Limited Unit", "unknown"),
+        ("Open for Sale", "open"),
+        ("Limited Unit", "open"),
         ("I'm interested!", "unknown"),
     ],
 )
 def test_application_status(label: str, expected: str) -> None:
-    """Marketing availability cannot establish an application opening."""
+    """Include explicit availability badges; generic interest stays unknown."""
     html = fixture("detail").replace("Open For Registration", label)
     project = pr1ma.parse_project(html, URL, CHECKED_AT, "Selangor", "Example Town")
     assert project.application_status == expected

@@ -48,7 +48,7 @@
         "state": "Selangor",
         "district": null,
         "locality": "Kajang",
-        "application_status": "unknown",
+        "application_status": "open",
         "price_min": "250857.00",
         "price_max": null,
         "application_start": null,

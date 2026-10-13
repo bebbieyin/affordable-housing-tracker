@@ -595,6 +595,6 @@ just db-migrate
 PYTHONPATH=src uv run --frozen python -m collectors.pr1ma "$(git rev-parse HEAD)"
 ```
 
-Inspect `collection_runs` for the stored outcome. Only explicit project
-registration openings appear in discovery. Sales availability and interest forms
-remain unverified; missing map coordinates remain unavailable.
+Inspect `collection_runs` for the stored outcome. PR1MA projects marked
+`Open For Registration`, `Open for Sale`, or `Limited Unit` appear in discovery.
+Generic interest forms remain unverified; missing map coordinates remain unavailable.

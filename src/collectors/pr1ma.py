@@ -28,7 +28,12 @@ AREA_NAMES = {
     "Wilayah Persekutuan Kuala Lumpur": "W.P. Kuala Lumpur",
     "Wilayah Persekutuan Putrajaya": "W.P. Putrajaya",
 }
-STATUSES = {"Open For Registration": "open", "Fully Sold": "closed"}
+STATUSES = {
+    "Open For Registration": "open",
+    "Open for Sale": "open",
+    "Limited Unit": "open",
+    "Fully Sold": "closed",
+}
 
 
 def project_url(href: str) -> str:
@@ -82,7 +87,7 @@ def parse_project(
     state: str,
     locality: str | None,
 ) -> ProjectObservation:
-    """Require a successful detail check; sales interest alone never means open."""
+    """Include explicit registration, sale and limited-unit availability badges."""
     soup = BeautifulSoup(html, "html.parser")
     title = soup.select_one("title")
     details = soup.select_one(".homesdetail")
