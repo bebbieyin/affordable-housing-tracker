@@ -1,3 +1,15 @@
+# [1.5.0](https://github.com/bebbieyin/affordable-housing-tracker/compare/v1.4.0...v1.5.0) (2026-10-13)
+
+
+### Bug Fixes
+
+* CU-z8tj1hfjcb include PR1MA sale and limited-unit listings ([236bac6](https://github.com/bebbieyin/affordable-housing-tracker/commit/236bac68eac6814645eee9cbe9efbc5826ff02cb))
+
+
+### Features
+
+* CU-z8tj1hfjcb prepare PR1MA Central Region collector ([a74adb1](https://github.com/bebbieyin/affordable-housing-tracker/commit/a74adb182637306ea10859e21f31e37d5fc318b0))
+
 # [1.4.0](https://github.com/bebbieyin/affordable-housing-tracker/compare/v1.3.0...v1.4.0) (2026-10-12)
 
 
