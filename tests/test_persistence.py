@@ -19,7 +19,13 @@ from collectors import pr1ma, residensi_madani, rumah_selangorku, rumawip
 from collectors.__main__ import collect_all
 from collectors.runner import CollectionResult, run_collections
 from database import apply_migrations
-from listings import get_project, list_projects
+from listings import (
+    get_project,
+    get_project_history,
+    list_filters,
+    list_projects,
+    search_projects,
+)
 from persistence import ProjectObservation, persist_collection, utc_timestamp
 from source_health import list_source_health
 from tests.test_collection import install_portals
@@ -241,6 +247,88 @@ def test_unknown_values_and_unicode_round_trip(database: Connection) -> None:
         database,
         "SELECT name, application_status, price_min, longitude FROM dbo.projects",
     ) == [("Residensi 示例", "unknown", None, None)]
+
+
+def test_listing_filters_and_filter_values_use_persisted_records(
+    database: Connection,
+) -> None:
+    """Combined API filters match stored open projects and hide unknown status."""
+    save_run(
+        database,
+        [
+            observation(),
+            observation(
+                source_project_id="official-02",
+                name="Residensi Shah Alam",
+                scheme="pr1ma",
+                district="Shah Alam",
+            ),
+            observation(
+                source_project_id="official-03",
+                name="Closed Project",
+                application_status="closed",
+            ),
+            observation(
+                source_project_id="official-04",
+                name="Unknown Project",
+                application_status="unknown",
+            ),
+        ],
+    )
+
+    assert search_projects(database, scheme="pr1ma", area="Shah", search="Contoh") == []
+    matching = search_projects(
+        database, scheme="pr1ma", area="Shah", search="Shah Alam"
+    )
+    assert [project["name"] for project in matching] == ["Residensi Shah Alam"]
+    assert [project["name"] for project in list_projects(database)] == [
+        "Projek Rumah Contoh",
+        "Residensi Shah Alam",
+    ]
+    assert list_filters(database) == {
+        "schemes": ["pr1ma", "rumah_selangorku"],
+        "areas": ["Petaling", "Selangor", "Shah Alam"],
+    }
+
+
+def test_project_detail_and_history_match_persisted_changes(
+    database: Connection,
+) -> None:
+    """Detail and history APIs expose stored current and previous values."""
+    save_run(database, [observation()])
+    later = CHECKED_AT + timedelta(days=1)
+    save_run(database, [observation(observed_at=later, price_min=Decimal(160000))])
+    project_id = fetch_rows(database, "SELECT project_id FROM dbo.projects")[0][0]
+
+    detail = get_project(database, project_id)
+    history = get_project_history(database, project_id)
+
+    assert detail is not None
+    assert detail["price_min"] == float(Decimal("160000.00"))
+    assert detail["last_seen"] == utc_timestamp(later).replace(tzinfo=UTC).isoformat()
+    assert history is not None
+    assert len(history) == 1
+    assert history[0]["previous_values"]["price_min"] == "150000.00"
+    assert history[0]["current_values"]["price_min"] == "160000"
+    assert get_project_history(database, project_id + 1) is None
+
+
+def test_failed_collection_keeps_listing_and_successful_check_age(
+    database: Connection,
+) -> None:
+    """Failed collection metadata does not change a project's last good check."""
+    save_run(database, [observation()])
+    project_id = fetch_rows(database, "SELECT project_id FROM dbo.projects")[0][0]
+    save_run(database, [observation(application_status="closed")], "failed")
+
+    listing = get_project(database, project_id)
+    assert listing is not None
+    assert listing["application_status"] == "open"
+    assert (
+        listing["last_seen"]
+        == utc_timestamp(CHECKED_AT).replace(tzinfo=UTC).isoformat()
+    )
+    assert len(list_projects(database)) == 1
 
 
 def test_failed_write_rolls_back_the_entire_run(database: Connection) -> None:
