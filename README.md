@@ -257,8 +257,10 @@ missing values remain unknown. Project details link to the official application
 URL when provided, otherwise to the official project page. Check times display
 in Malaysian time so users can assess the age of the observation.
 
-The guide still contains no unverified eligibility rules or application links.
-Official guide sources will be added as the guide is completed. The existing
+The housing guide compares all included schemes using dated official eligibility
+and application sources, with direct links to each official registration portal.
+It identifies rules that vary by project instead of guessing one universal limit.
+See [scheme guide source notes](docs/sources/scheme_guide.md). The existing
 OpenStreetMap area overview follows the state filter and does not plot project
 markers. Matching projects remain in the same filtered list in either view;
 projects with official coordinates link to their location on OpenStreetMap,

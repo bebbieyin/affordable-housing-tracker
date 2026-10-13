@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { guideVerifiedAt, schemeGuides } from "./guides";
 import {
   fetchProjects,
   fetchSourceHealth,
@@ -16,13 +17,6 @@ import {
 import type { Project, SourceHealth } from "./projects";
 import "./style.css";
 
-const schemes = [
-  "Rumah Selangorku",
-  "Komersial Mampu Milik",
-  "Residensi Wilayah",
-  "PR1MA",
-  "Residensi Madani",
-];
 // Viewports for browsing areas, not project locations.
 const mapBounds: Record<string, string> = {
   "": "101.3,2.85,101.95,3.4",
@@ -401,33 +395,68 @@ function App() {
           </>
         ) : (
           <section className="guide-page">
-            <h1>Housing guide</h1>
+            <div className="guide-heading">
+              <span className="guide-kicker">Compare official requirements</span>
+              <h1>Which housing scheme fits you?</h1>
+            </div>
             <p className="guide-intro">
-              Eligibility and application details are awaiting official verification.
+              Start with the basic rules below, then confirm your eligibility on the
+              official portal. Requirements can change and meeting these basics does
+              not guarantee approval or financing.
             </p>
             <div className="guide-grid">
-              {schemes.map((item, index) => (
-                <article className="guide-card" key={item}>
-                  <span className="guide-number">0{index + 1}</span>
-                  <h2>{item}</h2>
-                  <p>
-                    {item === "PR1MA"
-                      ? "Tracker coverage: Central Region — Selangor, Kuala Lumpur, and Putrajaya."
-                      : item === "Residensi Wilayah"
-                        ? "Also referred to as RUMAWIP in this tracker."
-                        : "One of the housing categories included in this tracker."}
-                  </p>
-                  <div className="guide-placeholder">
-                    Eligibility · Application process · Official sources
-                    <small>Content awaiting official verification</small>
+              {schemeGuides.map((guide, index) => (
+                <article className="guide-card" key={guide.name}>
+                  <div className="guide-card-heading">
+                    <span className="guide-number">0{index + 1}</span>
+                    <div>
+                      <h2>{guide.name}</h2>
+                      <p>{guide.summary}</p>
+                    </div>
+                  </div>
+                  <dl className="guide-facts">
+                    {guide.facts.map((fact) => (
+                      <div key={fact.label}>
+                        <dt>{fact.label}</dt>
+                        <dd>{fact.value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  <div className="guide-details">
+                    <section aria-labelledby={`eligibility-${index}`}>
+                      <h3 id={`eligibility-${index}`}>Basic eligibility</h3>
+                      <ul>
+                        {guide.eligibility.map((item) => <li key={item}>{item}</li>)}
+                      </ul>
+                    </section>
+                    <section aria-labelledby={`application-${index}`}>
+                      <h3 id={`application-${index}`}>How to apply</h3>
+                      <ol>
+                        {guide.steps.map((item) => <li key={item}>{item}</li>)}
+                      </ol>
+                    </section>
+                  </div>
+                  {guide.note && <p className="guide-note">{guide.note}</p>}
+                  <div className="guide-actions">
+                    <a className="primary-button" href={guide.applyUrl} target="_blank" rel="noreferrer">
+                      {guide.applyLabel} ↗
+                    </a>
+                    <div className="guide-sources">
+                      <span>Official sources</span>
+                      {guide.sources.map((source) => (
+                        <a key={source.url} href={source.url} target="_blank" rel="noreferrer">
+                          {source.label} ↗
+                        </a>
+                      ))}
+                    </div>
                   </div>
                 </article>
               ))}
             </div>
             <p className="notice">
-              The tracker will link to official applications. It does not submit
-              applications or determine official eligibility. Guidance last
-              verified: not yet verified.
+              Rumah Watch does not submit applications or determine official
+              eligibility. Guidance last verified against the linked official
+              sources: <strong>{guideVerifiedAt}</strong>.
             </p>
           </section>
         )}
