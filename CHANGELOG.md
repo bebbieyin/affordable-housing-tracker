@@ -1,3 +1,10 @@
+# [1.7.0](https://github.com/bebbieyin/affordable-housing-tracker/compare/v1.6.0...v1.7.0) (2026-10-13)
+
+
+### Features
+
+* CU-z8tj1hfjez orchestrate collection and expose source health ([087f499](https://github.com/bebbieyin/affordable-housing-tracker/commit/087f49922b1bf56c272c0db598707538f48d1681))
+
 # [1.6.0](https://github.com/bebbieyin/affordable-housing-tracker/compare/v1.5.0...v1.6.0) (2026-10-13)
 
 
