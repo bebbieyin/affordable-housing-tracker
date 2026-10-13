@@ -1,0 +1,30 @@
+{
+  "sanitization": "Only listing cards, detail name/status, summary, unit prices, map iframe and date fields retained. Forms, scripts, developer contacts and marketing text removed.",
+  "fixtures": [
+    {
+      "file": "list.html",
+      "source_url": "https://residensimadani.jwp.gov.my/projek",
+      "captured_at": "2026-10-13T09:51:57.461583+00:00"
+    },
+    {
+      "file": "open.html",
+      "source_url": "https://residensimadani.jwp.gov.my/projek/13",
+      "captured_at": "2026-10-13T09:51:57.464609+00:00"
+    },
+    {
+      "file": "range.html",
+      "source_url": "https://residensimadani.jwp.gov.my/projek/12",
+      "captured_at": "2026-10-13T09:51:57.467407+00:00"
+    },
+    {
+      "file": "closed.html",
+      "source_url": "https://residensimadani.jwp.gov.my/projek/11",
+      "captured_at": "2026-10-13T09:51:57.470118+00:00"
+    },
+    {
+      "file": "locality.html",
+      "source_url": "https://residensimadani.jwp.gov.my/projek/1",
+      "captured_at": "2026-10-13T09:55:07.894151+00:00"
+    }
+  ]
+}

@@ -47,6 +47,7 @@ export function formatScheme(scheme: string): string {
     komersial_mampu_milik: "Komersial Mampu Milik",
     rumawip: "Residensi Wilayah",
     pr1ma: "PR1MA",
+    residensi_madani: "Residensi Madani",
   };
   return labels[scheme] ?? scheme;
 }
