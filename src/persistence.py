@@ -86,7 +86,8 @@ def save_observation(
 
     project_id = existing[0]
     previous = dict(zip(PROJECT_COLUMNS, existing[1:], strict=True))
-    if previous != current:
+    # Some portals issue a fresh image URL on every page load; that is not a change.
+    if {**previous, "image_url": None} != {**current, "image_url": None}:
         cursor.execute(
             """
             INSERT dbo.project_history

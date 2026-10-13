@@ -140,6 +140,20 @@ def test_repeat_observation_updates_check_time_without_history(
     assert fetch_rows(database, "SELECT history_id FROM dbo.project_history") == []
 
 
+def test_new_image_url_updates_project_without_history(database: Connection) -> None:
+    """A rotating image URL is stored but is not a meaningful project change."""
+    save_run(database, [observation(image_url="https://example.test/a")])
+    later = CHECKED_AT + timedelta(days=1)
+    save_run(
+        database, [observation(observed_at=later, image_url="https://example.test/b")]
+    )
+
+    assert fetch_rows(database, "SELECT image_url FROM dbo.projects") == [
+        ("https://example.test/b",)
+    ]
+    assert fetch_rows(database, "SELECT history_id FROM dbo.project_history") == []
+
+
 def test_changes_preserve_previous_values(database: Connection) -> None:
     """Official price and status changes retain the previous successful snapshot."""
     save_run(database, [observation()])

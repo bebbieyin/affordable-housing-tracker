@@ -79,6 +79,20 @@ def parse_areas(html: str, source_url: str) -> dict[str, tuple[str | None, ...]]
     return areas
 
 
+def parse_card_images(html: str, source_url: str) -> dict[str, str]:
+    """Read catalogue card images; the detail page is not used for them."""
+    soup = BeautifulSoup(html, "html.parser")
+    images = {}
+    for card in soup.select(".hartanah-card"):
+        anchor = card.find_parent("a", href=True)
+        image = card.select_one(".hartanah-card-img img[src]")
+        if anchor is not None and image is not None:
+            images[project_url(str(anchor["href"]), source_url)] = urljoin(
+                source_url, str(image["src"])
+            )
+    return images
+
+
 def parse_next_page(html: str, source_url: str) -> str | None:
     """Follow the catalogue's explicit next link while retaining its category."""
     soup = BeautifulSoup(html, "html.parser")
@@ -106,6 +120,7 @@ def parse_project(
     source_url: str,
     observed_at: datetime,
     area: tuple[str | None, ...] = (None, None, None),
+    image_url: str | None = None,
 ) -> ProjectObservation:
     """Read project facts, keeping stock separate from application status."""
     soup = BeautifulSoup(html, "html.parser")
@@ -157,6 +172,7 @@ def parse_project(
             # The official detail page is a safe starting point for application
             # instructions; developer registration may use a different process.
             application_url=canonical_url,
+            image_url=image_url,
             locality=locality,
             district=district,
             state=state,
@@ -182,6 +198,7 @@ def collect_projects() -> CollectionResult:
                     page = fetch_page(session, url, policy)
                     links = parse_project_links(page.text, url)
                     areas = parse_areas(page.text, url)
+                    card_images = parse_card_images(page.text, url)
                     next_page = parse_next_page(page.text, url)
                 except (
                     requests.RequestException,
@@ -216,6 +233,7 @@ def collect_projects() -> CollectionResult:
                             link,
                             datetime.now(UTC),
                             areas.get(link, (None, None, None)),
+                            card_images.get(link),
                         )
                         observations[observation.source_project_id] = observation
                     except (
