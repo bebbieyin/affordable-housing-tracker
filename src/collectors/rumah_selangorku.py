@@ -2,7 +2,7 @@
 
 import argparse
 from datetime import UTC, datetime
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from http import HTTPStatus
 from urllib.parse import parse_qs, urljoin, urlsplit
 
@@ -150,9 +150,13 @@ def parse_project(
             .split(",")
         )
         if len(coordinates) == 2:  # noqa: PLR2004 - latitude, longitude
-            latitude, longitude = (Decimal(value) for value in coordinates)
+            try:
+                latitude, longitude = (Decimal(value) for value in coordinates)
+            except InvalidOperation:
+                # Some entries use degrees/minutes/seconds text; keep the map unknown.
+                latitude = longitude = None
             # Some portal entries are swapped (longitude first); never guess a fix.
-            if abs(latitude) > MAX_LATITUDE:
+            if latitude is not None and abs(latitude) > MAX_LATITUDE:
                 latitude = longitude = None
     hint = soup.select_one(".baki-unit-callout__hint")
     status = "unknown"
