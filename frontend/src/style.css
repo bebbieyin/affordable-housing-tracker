@@ -476,6 +476,28 @@ select {
   color: #637367;
   margin: 0;
 }
+.checked-at {
+  color: #899389;
+  font-size: 11px;
+  margin: 8px 0 0;
+}
+.source-warning {
+  background: #f5efdc;
+  border-radius: 7px;
+  color: #6f603e;
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 0 0 18px;
+  padding: 12px 15px;
+}
+.inline-retry {
+  background: none;
+  color: #146653;
+  font-weight: 700;
+  margin-left: 8px;
+  padding: 2px;
+  text-decoration: underline;
+}
 .card-price {
   margin: 16px 0;
   display: flex;

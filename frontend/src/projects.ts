@@ -18,9 +18,34 @@ export type Project = {
   last_seen: string;
 };
 
+export type SourceHealth = {
+  source: string;
+  status: "success" | "partial" | "failed";
+  finished_at: string | null;
+};
+
+export type ProjectViewState = "loading" | "error" | "stale" | "empty" | "results";
+
+export function getProjectViewState(
+  loading: boolean,
+  error: boolean,
+  hasPreviouslyLoadedProjects: boolean,
+  matchingProjects: number,
+): ProjectViewState {
+  if (loading) return "loading";
+  if (error) return hasPreviouslyLoadedProjects ? "stale" : "error";
+  return matchingProjects > 0 ? "results" : "empty";
+}
+
 export async function fetchProjects(apiUrl: string, signal: AbortSignal): Promise<Project[]> {
   const response = await fetch(`${apiUrl.replace(/\/$/, "")}/projects`, { signal });
   if (!response.ok) throw new Error("Listings are temporarily unavailable. Please try again.");
+  return response.json();
+}
+
+export async function fetchSourceHealth(apiUrl: string, signal: AbortSignal): Promise<SourceHealth[]> {
+  const response = await fetch(`${apiUrl.replace(/\/$/, "")}/sources`, { signal });
+  if (!response.ok) throw new Error("Source check status is temporarily unavailable.");
   return response.json();
 }
 
@@ -28,14 +53,15 @@ export function filterProjects(
   projects: Project[],
   query: string,
   scheme: string,
-  state: string,
+  area: string,
 ): Project[] {
   const search = query.trim().toLowerCase();
   return projects.filter(
     (project) =>
       project.application_status === "open" &&
       (!scheme || formatScheme(project.scheme) === scheme) &&
-      (!state || project.state?.toLowerCase() === state.toLowerCase()) &&
+      (!area || [project.state, project.district, project.locality]
+        .some((value) => value?.toLowerCase() === area.toLowerCase())) &&
       [project.name, project.locality, project.district, project.state]
         .filter(Boolean).join(" ").toLowerCase().includes(search),
   );
