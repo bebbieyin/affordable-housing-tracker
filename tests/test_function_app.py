@@ -36,6 +36,8 @@ def test_health_trigger_registration() -> None:
         "health",
         "projects",
         "project_detail",
+        "filters",
+        "project_history",
         "sources",
     }
     trigger = json.loads(functions[0].get_function_json())["bindings"][0]
@@ -46,7 +48,13 @@ def test_health_trigger_registration() -> None:
 
 @pytest.mark.parametrize(
     "endpoint",
-    [function_app.projects, function_app.project_detail, function_app.sources],
+    [
+        function_app.projects,
+        function_app.project_detail,
+        function_app.filters,
+        function_app.project_history,
+        function_app.sources,
+    ],
 )
 def test_database_unavailable(
     endpoint: object, monkeypatch: pytest.MonkeyPatch
@@ -76,13 +84,13 @@ def test_listing_response(monkeypatch: pytest.MonkeyPatch) -> None:
     """List responses contain stored projects and close their database connection."""
     connection = Mock()
     monkeypatch.setattr(function_app, "connect_database", Mock(return_value=connection))
-    monkeypatch.setattr(
-        function_app, "list_projects", Mock(return_value=[{"project_id": 1}])
-    )
+    reader = Mock(return_value=[{"project_id": 1}])
+    monkeypatch.setattr(function_app, "search_projects", reader)
     response = function_app.projects(
         func.HttpRequest(method="GET", url="http://localhost/api/projects", body=b"")
     )
     assert json.loads(response.get_body()) == [{"project_id": 1}]
+    reader.assert_called_once_with(connection, scheme=None, area=None, search=None)
     connection.close.assert_called_once()
 
 
@@ -123,12 +131,78 @@ def test_source_health_response(monkeypatch: pytest.MonkeyPatch) -> None:
     connection.close.assert_called_once()
 
 
+def test_listing_filters_are_passed_to_sql_reader(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The listing route forwards combined filters without portal access."""
+    connection = Mock()
+    reader = Mock(return_value=[])
+    monkeypatch.setattr(function_app, "connect_database", Mock(return_value=connection))
+    monkeypatch.setattr(function_app, "search_projects", reader)
+    request = func.HttpRequest(
+        method="GET",
+        url="http://localhost/api/projects?scheme=pr1ma&area=Petaling&search=Shah",
+        body=b"",
+        params={"scheme": "pr1ma", "area": "Petaling", "search": "Shah"},
+    )
+
+    response = function_app.projects(request)
+
+    assert response.status_code == HTTPStatus.OK
+    reader.assert_called_once_with(
+        connection, scheme="pr1ma", area="Petaling", search="Shah"
+    )
+    connection.close.assert_called_once()
+
+
+def test_filter_values_response(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The filters route returns the stored distinct filter values."""
+    connection = Mock()
+    monkeypatch.setattr(function_app, "connect_database", Mock(return_value=connection))
+    reader = Mock(return_value={"schemes": ["pr1ma"], "areas": ["Selangor"]})
+    monkeypatch.setattr(function_app, "list_filters", reader)
+    response = function_app.filters(
+        func.HttpRequest(method="GET", url="http://localhost/api/filters", body=b"")
+    )
+    assert json.loads(response.get_body()) == {
+        "schemes": ["pr1ma"],
+        "areas": ["Selangor"],
+    }
+    reader.assert_called_once_with(connection)
+    connection.close.assert_called_once()
+
+
+@pytest.mark.parametrize(("result", "status"), [(None, 404), ([], 200)])
+def test_project_history(
+    result: list[dict[str, object]] | None,
+    status: int,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """History distinguishes an unknown project from one with no changes."""
+    connection = Mock()
+    reader = Mock(return_value=result)
+    monkeypatch.setattr(function_app, "connect_database", Mock(return_value=connection))
+    monkeypatch.setattr(function_app, "get_project_history", reader)
+    request = func.HttpRequest(
+        method="GET",
+        url="http://localhost/api/projects/1/history",
+        body=b"",
+        route_params={"project_id": "1"},
+    )
+    response = function_app.project_history(request)
+    assert response.status_code == status
+    reader.assert_called_once_with(connection, 1)
+    connection.close.assert_called_once()
+
+
 @pytest.mark.parametrize(
     "endpoint",
     [
         function_app.health,
         function_app.projects,
         function_app.project_detail,
+        function_app.filters,
+        function_app.project_history,
         function_app.sources,
     ],
 )
@@ -144,10 +218,14 @@ def test_visitor_requests_never_collect(
         )
     connection = Mock()
     monkeypatch.setattr(function_app, "connect_database", Mock(return_value=connection))
-    monkeypatch.setattr(function_app, "list_projects", Mock(return_value=[]))
+    monkeypatch.setattr(function_app, "search_projects", Mock(return_value=[]))
     monkeypatch.setattr(
         function_app, "get_project", Mock(return_value={"project_id": 1})
     )
+    monkeypatch.setattr(
+        function_app, "list_filters", Mock(return_value={"schemes": [], "areas": []})
+    )
+    monkeypatch.setattr(function_app, "get_project_history", Mock(return_value=[]))
     monkeypatch.setattr(function_app, "list_source_health", Mock(return_value=[]))
     response = endpoint(
         func.HttpRequest(

@@ -1,3 +1,6 @@
+# Load local-only shell settings from the ignored repository-root .env file.
+set dotenv-load := true
+
 # Show available commands.
 default:
     @just --list
