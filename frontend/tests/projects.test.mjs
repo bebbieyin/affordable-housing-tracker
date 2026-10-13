@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fetchProjects, filterProjects, formatArea, formatCheckedAt, formatPrice, formatStatus, latestCheckedAt, mapUrl } from "../src/projects.ts";
+import { fetchProjects, fetchSourceHealth, filterProjects, formatArea, formatCheckedAt, formatPrice, formatStatus, getProjectViewState, latestCheckedAt, mapUrl } from "../src/projects.ts";
 
 const project = {
   project_id: 1, name: "Test housing", scheme: "Rumah Selangorku",
@@ -17,6 +17,20 @@ test("search combines scheme and area filters and excludes unconfirmed openings"
   assert.deepEqual(filterProjects(projects, "Shah Alam", "PR1MA", "Selangor"), []);
   assert.deepEqual(filterProjects(projects, "", "", "W.P. Kuala Lumpur"), []);
   assert.equal(filterProjects(projects, "", "", "").length, 1);
+});
+
+test("area filter matches available state, district, and locality values", () => {
+  assert.deepEqual(filterProjects([project], "", "", "Petaling").map(p => p.project_id), [1]);
+  assert.deepEqual(filterProjects([project], "", "", "Shah Alam").map(p => p.project_id), [1]);
+  assert.deepEqual(filterProjects([project], "", "", "Selangor").map(p => p.project_id), [1]);
+});
+
+test("dashboard distinguishes loading, empty, error, stale, and result states", () => {
+  assert.equal(getProjectViewState(true, false, false, 0), "loading");
+  assert.equal(getProjectViewState(false, false, false, 0), "empty");
+  assert.equal(getProjectViewState(false, true, false, 0), "error");
+  assert.equal(getProjectViewState(false, true, true, 2), "stale");
+  assert.equal(getProjectViewState(false, false, true, 2), "results");
 });
 
 test("unknown prices and areas are kept unknown and zero prices are preserved", () => {
@@ -55,6 +69,16 @@ test("API client uses the standalone endpoint and reports unavailable responses"
   assert.deepEqual(await fetchProjects("https://functions.example/api/", new AbortController().signal), [project]);
   t.mock.method(globalThis, "fetch", async () => new Response("unavailable", { status: 503 }));
   await assert.rejects(fetchProjects("https://functions.example/api", new AbortController().signal), /temporarily unavailable/);
+});
+
+test("source health client reads the latest stored collection outcomes", async (t) => {
+  const health = [{ source: "rumawip", status: "partial", finished_at: "2026-10-13T01:00:00+00:00" }];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(url, "https://functions.example/api/sources");
+    assert.ok(options.signal instanceof AbortSignal);
+    return new Response(JSON.stringify(health));
+  });
+  assert.deepEqual(await fetchSourceHealth("https://functions.example/api/", new AbortController().signal), health);
 });
 
 test("collector scheme codes and uppercase states match dashboard filters", () => {

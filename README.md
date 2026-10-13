@@ -258,7 +258,7 @@ URL when provided, otherwise to the official project page. Check times display
 in Malaysian time so users can assess the age of the observation.
 
 The guide still contains no unverified eligibility rules or application links.
-Official guide sources will be added during Phase 1 implementation. The existing
+Official guide sources will be added as the guide is completed. The existing
 OpenStreetMap area overview follows the state filter and does not plot project
 markers. Matching projects remain in the same filtered list in either view;
 projects with official coordinates link to their location on OpenStreetMap,
@@ -318,8 +318,8 @@ The command does not apply migrations or schedule future collection.
 Offline tests: `uv run --frozen --group test pytest tests/test_rumah_selangorku.py`.
 SQL integration tests use the separate `housing_test` database through
 `SQL_TEST_CONNECTION_STRING`. Production collection has not been deployed or
-scheduled by this change; the daily timer and Telegram delivery belong to
-Phase 2.
+scheduled yet. Daily collection and Telegram delivery are part of the tracker
+system and remain to be implemented and deployed.
 
 ## RUMAWIP / Residensi Wilayah collection
 
@@ -627,10 +627,10 @@ Offline parser/transport tests:
 uv run --frozen --group test pytest tests/test_residensi_madani.py
 ```
 
-SQL tests require the separate `housing_test` database. Collection is manual;
-daily scheduling and Telegram remain Phase 2.
+SQL tests require the separate `housing_test` database. Collection is manual
+until the system's daily schedule and Telegram delivery are implemented.
 
-## Combined Phase 1 refresh and source health
+## Combined collection and source health
 
 After configuring SQL access and applying migrations, run an initial collection:
 
@@ -651,11 +651,11 @@ source. Each source retains its existing access boundaries and request pacing.
 A portal failure does not stop other portals; a common SQL failure stops the
 command and propagates rather than being recorded as a portal failure.
 
-**Phase 1 cadence: refresh manually once a week, and before reviewing or
-publishing listing updates.** Repeat the same command; stored source identities
-prevent duplicate projects and unchanged observations do not add history. No
-scheduled trigger or Telegram notification is introduced. Daily 09:00 MYT
-monitoring remains Phase 2.
+Until scheduled collection is deployed, refresh manually once a week and before
+reviewing or publishing listing updates. Repeat the same command; stored source
+identities prevent duplicate projects and unchanged observations do not add
+history. The system's target schedule is daily at 09:00 MYT, with Telegram
+notifications for confirmed openings and meaningful changes to open listings.
 
 Inspect the latest stored outcomes through the standalone API:
 

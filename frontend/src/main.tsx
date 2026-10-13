@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   fetchProjects,
+  fetchSourceHealth,
   filterProjects,
+  getProjectViewState,
   formatArea,
   formatCheckedAt,
   formatPrice,
@@ -11,7 +13,7 @@ import {
   latestCheckedAt,
   mapUrl,
 } from "./projects";
-import type { Project } from "./projects";
+import type { Project, SourceHealth } from "./projects";
 import "./style.css";
 
 const schemes = [
@@ -21,7 +23,6 @@ const schemes = [
   "PR1MA",
   "Residensi Madani",
 ];
-const states = ["Selangor", "W.P. Kuala Lumpur", "W.P. Putrajaya"];
 // Viewports for browsing areas, not project locations.
 const mapBounds: Record<string, string> = {
   "": "101.3,2.85,101.95,3.4",
@@ -72,6 +73,7 @@ function ProjectCard({
         <p className="location">
           ⌖ {formatArea(project)}
         </p>
+        <p className="checked-at">Checked {formatCheckedAt(project.last_seen)}</p>
         <div className="card-price">
           <div>
             <strong>
@@ -137,6 +139,10 @@ function ProjectDetails({
             <dd>{formatStatus(project.application_status)}</dd>
           </div>
           <div>
+            <dt>Last successful check</dt>
+            <dd>{formatCheckedAt(project.last_seen)}</dd>
+          </div>
+          <div>
             <dt>Application dates</dt>
             <dd>
               Start: {project.application_start ?? "Not provided"}<br />
@@ -173,18 +179,22 @@ function App() {
   const [page, setPage] = useState("homes");
   const [query, setQuery] = useState("");
   const [scheme, setScheme] = useState("");
-  const [state, setState] = useState("");
+  const [area, setArea] = useState("");
   const [view, setView] = useState("list");
   const [selected, setSelected] = useState<Project | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [sourceHealth, setSourceHealth] = useState<SourceHealth[]>([]);
+  const [sourceHealthError, setSourceHealthError] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
     setError("");
-    fetchProjects(import.meta.env.VITE_API_URL ?? "http://localhost:7071/api", controller.signal)
+    setSourceHealthError(false);
+    const apiUrl = import.meta.env.VITE_API_URL ?? "http://localhost:7071/api";
+    fetchProjects(apiUrl, controller.signal)
       .then(setProjects)
       .catch(() => {
         if (!controller.signal.aborted) setError("Listings are temporarily unavailable. Please try again.");
@@ -192,10 +202,22 @@ function App() {
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
       });
+    fetchSourceHealth(apiUrl, controller.signal)
+      .then(setSourceHealth)
+      .catch(() => {
+        if (!controller.signal.aborted) setSourceHealthError(true);
+      });
     return () => controller.abort();
   }, [attempt]);
-  const results = filterProjects(projects, query, scheme, state);
+  const results = filterProjects(projects, query, scheme, area);
+  const availableSchemes = [...new Set(projects.map((project) => formatScheme(project.scheme)))].sort();
+  const availableAreas = [...new Map(projects.flatMap((project) =>
+    [project.state, project.district, project.locality].filter((value): value is string => Boolean(value)),
+  ).map((value) => [value.toLowerCase(), value])).values()]
+    .sort((left, right) => left.localeCompare(right));
+  const incompleteSources = sourceHealth.filter((source) => source.status !== "success");
   const lastUpdated = latestCheckedAt(projects);
+  const projectViewState = getProjectViewState(loading, Boolean(error), projects.length > 0, results.length);
 
   return (
     <>
@@ -243,7 +265,7 @@ function App() {
                     <input
                       value={query}
                       onChange={(event) => setQuery(event.target.value)}
-                      placeholder="Project name or locality"
+                      placeholder="Project name or area"
                     />
                   </div>
                 </label>
@@ -254,19 +276,19 @@ function App() {
                     onChange={(event) => setScheme(event.target.value)}
                   >
                     <option value="">All schemes</option>
-                    {schemes.map((item) => (
+                    {availableSchemes.map((item) => (
                       <option key={item}>{item}</option>
                     ))}
                   </select>
                 </label>
                 <label>
-                  <span className="field-title">State / territory</span>
+                  <span className="field-title">State, district, or locality</span>
                   <select
-                    value={state}
-                    onChange={(event) => setState(event.target.value)}
+                    value={area}
+                    onChange={(event) => setArea(event.target.value)}
                   >
                     <option value="">All areas</option>
-                    {states.map((item) => (
+                    {availableAreas.map((item) => (
                       <option key={item}>{item}</option>
                     ))}
                   </select>
@@ -274,7 +296,7 @@ function App() {
               </div>
               <div className="results-toolbar">
                 <p aria-live="polite">
-                  {loading ? "Checking stored listings…" : error ? "Listings unavailable" : (
+                  {projectViewState === "loading" ? "Checking stored listings…" : projectViewState === "error" ? "Listings unavailable" : (
                     <>
                       <strong>{results.length}</strong> matching {results.length === 1 ? "home" : "homes"}
                       {lastUpdated && (
@@ -299,13 +321,30 @@ function App() {
                   </button>
                 </div>
               </div>
-              {(query || scheme || state) && (
+              {projectViewState === "stale" && (
+                <p className="source-warning" role="status">
+                  Showing previously loaded listings because the latest refresh failed. Their check times show when each was last confirmed.
+                  <button className="inline-retry" onClick={() => setAttempt(attempt + 1)}>Try again</button>
+                </p>
+              )}
+              {sourceHealthError && !loading && !error && (
+                <p className="source-warning" role="status">
+                  Listing check status is unavailable. Listings still show their last successful check time.
+                </p>
+              )}
+              {incompleteSources.length > 0 && !loading && (
+                <p className="source-warning" role="status">
+                  The latest check did not complete for {incompleteSources.map((source) => source.source.replaceAll("_", " ")).join(", ")}.
+                  Listings show the last successfully observed details where available.
+                </p>
+              )}
+              {(query || scheme || area) && (
                 <button
                   className="clear-button"
                   onClick={() => {
                     setQuery("");
                     setScheme("");
-                    setState("");
+                    setArea("");
                   }}
                 >
                   Clear filters ✕
@@ -314,8 +353,8 @@ function App() {
               {view === "map" && !loading && !error && (
                 <section className="map-preview" aria-label="Area map">
                   <iframe
-                    title={`Map of ${state || "the Klang Valley"}`}
-                    src={`https://www.openstreetmap.org/export/embed.html?bbox=${mapBounds[state]}&layer=mapnik`}
+                    title={`Map of ${area || "the Klang Valley"}`}
+                    src={`https://www.openstreetmap.org/export/embed.html?bbox=${mapBounds[area] ?? mapBounds[""]}&layer=mapnik`}
                     loading="lazy"
                   />
                   <p>
@@ -323,15 +362,15 @@ function App() {
                   </p>
                 </section>
               )}
-              {loading ? (
+              {projectViewState === "loading" ? (
                 <div className="empty-state" role="status">Loading housing projects…</div>
-              ) : error ? (
+              ) : projectViewState === "error" ? (
                 <div className="empty-state" role="alert">
                   <h3>Unable to load homes</h3>
                   <p>{error}</p>
                   <button className="primary-button" onClick={() => setAttempt(attempt + 1)}>Try again</button>
                 </div>
-              ) : results.length ? (
+              ) : projectViewState === "results" ? (
                 <div className="project-grid">
                   {results.map((project) => (
                     <ProjectCard
@@ -351,7 +390,7 @@ function App() {
                     onClick={() => {
                       setQuery("");
                       setScheme("");
-                      setState("");
+                      setArea("");
                     }}
                   >
                     Clear filters
@@ -406,7 +445,7 @@ function App() {
         </div>
 
         <span>
-          {loading ? "Loading listings…" : error ? "Listings unavailable" : `${projects.length} confirmed open homes`}
+          {projectViewState === "loading" ? "Loading listings…" : projectViewState === "error" ? "Listings unavailable" : `${projects.length} confirmed open homes`}
         </span>
       </footer>
       {selected && (
