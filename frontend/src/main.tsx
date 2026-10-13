@@ -144,10 +144,6 @@ function ProjectDetails({
             </dd>
           </div>
           <div>
-            <dt>Last successful check</dt>
-            <dd>{formatCheckedAt(project.last_seen)}</dd>
-          </div>
-          <div>
             <dt>Map location</dt>
             <dd>
               {locationUrl ? (
@@ -279,7 +275,12 @@ function App() {
               <div className="results-toolbar">
                 <p aria-live="polite">
                   {loading ? "Checking stored listings…" : error ? "Listings unavailable" : (
-                    <><strong>{results.length}</strong> matching {results.length === 1 ? "home" : "homes"}</>
+                    <>
+                      <strong>{results.length}</strong> matching {results.length === 1 ? "home" : "homes"}
+                      {lastUpdated && (
+                        <span> · Last updated: {formatCheckedAt(lastUpdated)}</span>
+                      )}
+                    </>
                   )}
 
                 </p>
@@ -405,7 +406,7 @@ function App() {
         </div>
 
         <span>
-          {loading ? "Loading listings…" : error ? "Listings unavailable" : `${projects.length} confirmed open homes${lastUpdated ? ` · Last updated: ${formatCheckedAt(lastUpdated)}` : ""}`}
+          {loading ? "Loading listings…" : error ? "Listings unavailable" : `${projects.length} confirmed open homes`}
         </span>
       </footer>
       {selected && (
