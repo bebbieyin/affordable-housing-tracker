@@ -1,3 +1,16 @@
+# [1.11.0](https://github.com/bebbieyin/affordable-housing-tracker/compare/v1.10.0...v1.11.0) (2026-10-13)
+
+
+### Bug Fixes
+
+* keep Rumah Selangorku projects with unreadable map coordinates ([3def101](https://github.com/bebbieyin/affordable-housing-tracker/commit/3def1018f18b2e11e3eeaec37c4029feabf881f7))
+
+
+### Features
+
+* collect Rumah Selangorku project images ([2967741](https://github.com/bebbieyin/affordable-housing-tracker/commit/2967741dc2a7465cfd91de889937dffe5cb0b0b8))
+* send collector failure alerts to Telegram ([c1d3b53](https://github.com/bebbieyin/affordable-housing-tracker/commit/c1d3b53b51dc1db7773411cf4baee12b7a4d1226))
+
 # [1.10.0](https://github.com/bebbieyin/affordable-housing-tracker/compare/v1.9.0...v1.10.0) (2026-10-13)
 
 
