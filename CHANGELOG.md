@@ -1,3 +1,10 @@
+# [1.6.0](https://github.com/bebbieyin/affordable-housing-tracker/compare/v1.5.0...v1.6.0) (2026-10-13)
+
+
+### Features
+
+* CU-z8tj1hfjc8 collect Residensi Madani projects ([d68d30f](https://github.com/bebbieyin/affordable-housing-tracker/commit/d68d30fd19bdab28f687ffd00a88db10cfc4531c))
+
 # [1.5.0](https://github.com/bebbieyin/affordable-housing-tracker/compare/v1.4.0...v1.5.0) (2026-10-13)
 
 
