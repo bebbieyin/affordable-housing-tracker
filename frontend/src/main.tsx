@@ -275,7 +275,6 @@ function App() {
   const [query, setQuery] = useState("");
   const [scheme, setScheme] = useState("");
   const [area, setArea] = useState("");
-  const [view, setView] = useState("list");
   const [selected, setSelected] = useState<Project | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
@@ -404,20 +403,6 @@ function App() {
                   )}
 
                 </p>
-                <div className="view-switch" aria-label="Results view">
-                  <button
-                    aria-pressed={view === "list"}
-                    onClick={() => setView("list")}
-                  >
-                    ▦ List
-                  </button>
-                  <button
-                    aria-pressed={view === "map"}
-                    onClick={() => setView("map")}
-                  >
-                    ⌖ Map
-                  </button>
-                </div>
               </div>
               {projectViewState === "stale" && (
                 <p className="source-warning" role="status">
@@ -447,9 +432,6 @@ function App() {
                 >
                   Clear filters ✕
                 </button>
-              )}
-              {view === "map" && (projectViewState === "results" || projectViewState === "stale") && (
-                <ProjectMap projects={results} area={area} onSelect={setSelected} />
               )}
               {projectViewState === "loading" ? (
                 <div className="empty-state" role="status">Loading housing projects…</div>
