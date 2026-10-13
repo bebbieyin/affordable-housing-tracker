@@ -1,3 +1,10 @@
+# [1.8.0](https://github.com/bebbieyin/affordable-housing-tracker/compare/v1.7.0...v1.8.0) (2026-10-13)
+
+
+### Features
+
+* CU-z8tj1hfjf0 build listing and history APIs ([fbfeb6c](https://github.com/bebbieyin/affordable-housing-tracker/commit/fbfeb6cdd8c8d347c08219fc23eb7d81de5f341b))
+
 # [1.7.0](https://github.com/bebbieyin/affordable-housing-tracker/compare/v1.6.0...v1.7.0) (2026-10-13)
 
 
