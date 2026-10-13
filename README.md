@@ -262,7 +262,10 @@ Official guide sources will be added as the guide is completed. The existing
 OpenStreetMap view uses Leaflet and plots markers only for official coordinates.
 Map markers and the project list use the same filtered results; projects without
 coordinates remain in the list and are labelled as unavailable on the map.
-OpenStreetMap attribution appears on the map.
+OpenStreetMap attribution appears on the map. Standard OpenStreetMap raster tiles
+have no usage fee but are a donation-funded, best-effort service with no SLA. The
+dashboard loads only tiles a visitor views and relies on normal browser caching;
+review a dedicated tile provider before traffic grows beyond light public use.
 
 `just frontend-check` checks TypeScript, builds into `frontend/dist/`, and tests
 search/filter behavior and missing prices. `just check` also includes these checks.
