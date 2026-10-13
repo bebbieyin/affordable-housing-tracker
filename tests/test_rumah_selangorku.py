@@ -142,6 +142,18 @@ def test_swapped_coordinates_remain_unknown() -> None:
     assert project.longitude is None
 
 
+def test_degrees_minutes_seconds_coordinates_remain_unknown() -> None:
+    """Coordinates the parser cannot read keep the project, with no map location."""
+    html = fixture("kmm_open").replace(
+        "q=2.8942760249777715,101.69852329182763",
+        "q=3°14&#039;00.6&quot;N,101°43&#039;32.9&quot;E",
+    )
+    project = parse_project(html, KMM_URL, CHECKED_AT)
+    assert project.name
+    assert project.latitude is None
+    assert project.longitude is None
+
+
 def test_missing_fields_remain_unknown() -> None:
     """Never fill missing price or map coordinates from another listing."""
     soup = BeautifulSoup(fixture("kmm_open"), "html.parser")
