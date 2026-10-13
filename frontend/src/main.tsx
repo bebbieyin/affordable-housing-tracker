@@ -113,7 +113,11 @@ function ProjectDetails({
       <button className="close-button" onClick={onClose} autoFocus>
         Close ✕
       </button>
-      <Building style="sage" />
+      {project.image_url ? (
+        <img className="detail-image" src={project.image_url} alt="" />
+      ) : (
+        <Building style="sage" />
+      )}
       <div className="detail-content">
         <span className="scheme-label">{formatScheme(project.scheme)}</span>
         <h2 id="detail-title">{project.name}</h2>
@@ -209,15 +213,11 @@ function App() {
     [project.state, project.district, project.locality].filter((value): value is string => Boolean(value)),
   ).map((value) => [value.toLowerCase(), value])).values()]
     .sort((left, right) => left.localeCompare(right));
-  const incompleteSources = sourceHealth.filter((source) => source.status !== "success");
   const lastUpdated = latestCheckedAt(projects);
   const projectViewState = getProjectViewState(loading, Boolean(error), projects.length > 0, results.length);
 
   return (
     <>
-      <div className="preview-banner">
-        Official portal listings · Confirm availability before applying
-      </div>
       <header className="header">
         <a
           className="brand"
@@ -324,12 +324,6 @@ function App() {
               {sourceHealthError && !loading && !error && (
                 <p className="source-warning" role="status">
                   Listing check status is unavailable. Listings still show their last successful check time.
-                </p>
-              )}
-              {incompleteSources.length > 0 && !loading && (
-                <p className="source-warning" role="status">
-                  The latest check did not complete for {incompleteSources.map((source) => source.source.replaceAll("_", " ")).join(", ")}.
-                  Listings show the last successfully observed details where available.
                 </p>
               )}
               {(query || scheme || area) && (
