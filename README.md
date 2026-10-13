@@ -259,11 +259,10 @@ in Malaysian time so users can assess the age of the observation.
 
 The guide still contains no unverified eligibility rules or application links.
 Official guide sources will be added as the guide is completed. The existing
-OpenStreetMap area overview follows the state filter and does not plot project
-markers. Matching projects remain in the same filtered list in either view;
-projects with official coordinates link to their location on OpenStreetMap,
-and others indicate that their map location is unavailable. The map provider
-for a combined project-marker map remains undecided.
+OpenStreetMap view uses Leaflet and plots markers only for official coordinates.
+Map markers and the project list use the same filtered results; projects without
+coordinates remain in the list and are labelled as unavailable on the map.
+OpenStreetMap attribution appears on the map.
 
 `just frontend-check` checks TypeScript, builds into `frontend/dist/`, and tests
 search/filter behavior and missing prices. `just check` also includes these checks.

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import L from "leaflet";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   fetchProjects,
@@ -12,8 +13,10 @@ import {
   formatStatus,
   latestCheckedAt,
   mapUrl,
+  projectsWithCoordinates,
 } from "./projects";
 import type { Project, SourceHealth } from "./projects";
+import "leaflet/dist/leaflet.css";
 import "./style.css";
 
 const schemes = [
@@ -23,13 +26,105 @@ const schemes = [
   "PR1MA",
   "Residensi Madani",
 ];
-// Viewports for browsing areas, not project locations.
-const mapBounds: Record<string, string> = {
-  "": "101.3,2.85,101.95,3.4",
-  Selangor: "100.9,2.6,101.95,3.85",
-  "W.P. Kuala Lumpur": "101.60,3.03,101.79,3.25",
-  "W.P. Putrajaya": "101.62,2.86,101.75,3.01",
+const defaultMapBounds: L.LatLngBoundsExpression = [[2.6, 100.9], [3.85, 101.95]];
+const mapBounds: Record<string, L.LatLngBoundsExpression> = {
+  Selangor: [[2.6, 100.9], [3.85, 101.95]],
+  "W.P. Kuala Lumpur": [[3.03, 101.60], [3.25, 101.79]],
+  "W.P. Putrajaya": [[2.86, 101.62], [3.01, 101.75]],
 };
+
+function createProjectPopup(
+  project: Project,
+  onSelect: (project: Project) => void,
+): HTMLElement {
+  const popup = document.createElement("div");
+  popup.className = "project-map-popup";
+
+  const scheme = document.createElement("span");
+  scheme.textContent = formatScheme(project.scheme);
+  const name = document.createElement("strong");
+  name.textContent = project.name;
+  const area = document.createElement("span");
+  area.textContent = formatArea(project);
+  const actions = document.createElement("div");
+  const details = document.createElement("button");
+  details.type = "button";
+  details.textContent = "View details";
+  details.addEventListener("click", () => onSelect(project));
+  const officialLink = document.createElement("a");
+  officialLink.href = project.application_url ?? project.source_url;
+  officialLink.target = "_blank";
+  officialLink.rel = "noreferrer";
+  officialLink.textContent = "Official portal ↗";
+
+  actions.append(details, officialLink);
+  popup.append(scheme, name, area, actions);
+  return popup;
+}
+
+function ProjectMap({
+  projects,
+  area,
+  onSelect,
+}: {
+  projects: Project[];
+  area: string;
+  onSelect: (project: Project) => void;
+}) {
+  const container = useRef<HTMLDivElement>(null);
+  const locatedProjects = useMemo(
+    () => projectsWithCoordinates(projects),
+    [projects],
+  );
+
+  useEffect(() => {
+    if (!container.current) return;
+
+    const map = L.map(container.current, { scrollWheelZoom: false });
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
+      maxZoom: 19,
+    }).addTo(map);
+
+    const markers = locatedProjects.map((project) =>
+      L.marker([project.latitude!, project.longitude!], {
+        alt: project.name,
+        keyboard: true,
+        title: project.name,
+        icon: L.divIcon({
+          className: "project-map-marker",
+          html: `<span data-project-id="${project.project_id}" aria-hidden="true"></span>`,
+          iconAnchor: [14, 28],
+          iconSize: [28, 28],
+          popupAnchor: [0, -24],
+        }),
+      })
+        .bindPopup(createProjectPopup(project, onSelect), { minWidth: 220 })
+        .addTo(map),
+    );
+
+    if (markers.length > 0) {
+      map.fitBounds(L.featureGroup(markers).getBounds(), { maxZoom: 14, padding: [30, 30] });
+    } else {
+      map.fitBounds(mapBounds[area] ?? defaultMapBounds);
+    }
+
+    return () => {
+      map.remove();
+    };
+  }, [area, locatedProjects, onSelect]);
+
+  const unavailableCount = projects.length - locatedProjects.length;
+  return (
+    <section className="project-map" aria-label="Project map">
+      <div ref={container} className="project-map-canvas" />
+      <p>
+        <strong>{locatedProjects.length}</strong> of {projects.length} matching {projects.length === 1 ? "home" : "homes"} shown on the map.
+        {unavailableCount > 0 && ` ${unavailableCount} ${unavailableCount === 1 ? "home has" : "homes have"} no verified map location and ${unavailableCount === 1 ? "remains" : "remain"} in the list below.`}
+      </p>
+    </section>
+  );
+}
 
 function Building({ style }: { style: string }) {
   return (
@@ -209,7 +304,10 @@ function App() {
       });
     return () => controller.abort();
   }, [attempt]);
-  const results = filterProjects(projects, query, scheme, area);
+  const results = useMemo(
+    () => filterProjects(projects, query, scheme, area),
+    [projects, query, scheme, area],
+  );
   const availableSchemes = [...new Set(projects.map((project) => formatScheme(project.scheme)))].sort();
   const availableAreas = [...new Map(projects.flatMap((project) =>
     [project.state, project.district, project.locality].filter((value): value is string => Boolean(value)),
@@ -350,17 +448,8 @@ function App() {
                   Clear filters ✕
                 </button>
               )}
-              {view === "map" && !loading && !error && (
-                <section className="map-preview" aria-label="Area map">
-                  <iframe
-                    title={`Map of ${area || "the Klang Valley"}`}
-                    src={`https://www.openstreetmap.org/export/embed.html?bbox=${mapBounds[area] ?? mapBounds[""]}&layer=mapnik`}
-                    loading="lazy"
-                  />
-                  <p>
-                    {results.length} matching {results.length === 1 ? "home" : "homes"} below · Area map · Use each project’s map link for its known location.
-                  </p>
-                </section>
+              {view === "map" && (projectViewState === "results" || projectViewState === "stale") && (
+                <ProjectMap projects={results} area={area} onSelect={setSelected} />
               )}
               {projectViewState === "loading" ? (
                 <div className="empty-state" role="status">Loading housing projects…</div>

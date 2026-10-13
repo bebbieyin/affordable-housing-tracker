@@ -116,3 +116,9 @@ export function mapUrl(project: Project): string | null {
     ? null
     : `https://www.google.com/maps?q=${project.latitude},${project.longitude}`;
 }
+
+export function projectsWithCoordinates(projects: Project[]): Project[] {
+  return projects.filter(
+    (project) => project.latitude !== null && project.longitude !== null,
+  );
+}

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fetchProjects, fetchSourceHealth, filterProjects, formatArea, formatCheckedAt, formatPrice, formatStatus, getProjectViewState, latestCheckedAt, mapUrl } from "../src/projects.ts";
+import { fetchProjects, fetchSourceHealth, filterProjects, formatArea, formatCheckedAt, formatPrice, formatStatus, getProjectViewState, latestCheckedAt, mapUrl, projectsWithCoordinates } from "../src/projects.ts";
 
 const project = {
   project_id: 1, name: "Test housing", scheme: "Rumah Selangorku",
@@ -47,6 +47,14 @@ test("map links use only supplied coordinates from filtered projects", () => {
   const located = { ...project, latitude: 3.1, longitude: 101.5 };
   assert.match(mapUrl(located), /maps\?q=3.1,101.5/);
   assert.equal(filterProjects([located], "", "PR1MA", "").length, 0);
+});
+
+test("map markers are exactly the filtered projects with verified coordinates", () => {
+  const located = { ...project, latitude: 3.1, longitude: 101.5 };
+  const longitudeMissing = { ...project, project_id: 2, latitude: 3.2 };
+  const latitudeMissing = { ...project, project_id: 3, longitude: 101.6 };
+  const filtered = filterProjects([located, longitudeMissing, latitudeMissing], "", "", "");
+  assert.deepEqual(projectsWithCoordinates(filtered).map(p => p.project_id), [1]);
 });
 
 test("check times are displayed in Malaysian time", () => {
