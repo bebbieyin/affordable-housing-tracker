@@ -87,3 +87,12 @@ test("PR1MA Central results match scheme, territory, list and map filters", () =
     assert.match(mapUrl(filtered[0]), /maps\?q=3.1,101.7/);
   }
 });
+
+test("Residensi Madani matches scheme and territory with consistent list and map results", () => {
+  const official = { ...project, scheme: "residensi_madani", state: "W.P. Putrajaya", locality: null, latitude: 2.892806, longitude: 101.683194 };
+  const filtered = filterProjects([official, { ...official, project_id: 2, application_status: "closed" }], "", "Residensi Madani", "W.P. Putrajaya");
+  assert.deepEqual(filtered.map(p => p.project_id), [1]);
+  assert.match(mapUrl(filtered[0]), /maps\?q=2.892806,101.683194/);
+  assert.equal(filterProjects([official], "", "Residensi Madani", "W.P. Kuala Lumpur").length, 0);
+  assert.equal(mapUrl({ ...official, latitude: null, longitude: null }), null);
+});

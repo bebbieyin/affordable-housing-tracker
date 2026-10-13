@@ -15,7 +15,7 @@ import requests
 from bs4 import BeautifulSoup
 from mssql_python import Connection, Error, connect
 
-from collectors import pr1ma, rumah_selangorku, rumawip
+from collectors import pr1ma, residensi_madani, rumah_selangorku, rumawip
 from collectors.runner import CollectionResult, run_collections
 from database import apply_migrations
 from listings import get_project, list_projects
@@ -547,6 +547,58 @@ def test_pr1ma_rechecks_and_failed_collection(database: Connection) -> None:
             database,
             "SELECT source, application_status, first_seen, last_seen "
             "FROM dbo.projects",
+        )
+        == rows
+    )
+
+
+def test_madani_rechecks_and_failure_preserve_observations(
+    database: Connection,
+) -> None:
+    """Use official IDs across rechecks and retain successful facts after failure."""
+    html = (
+        Path(__file__).parent / "fixtures" / "residensi_madani" / "open.html"
+    ).read_text()
+    url = residensi_madani.PORTAL + "/projek/13"
+    later = CHECKED_AT + timedelta(days=1)
+    for checked_at in (CHECKED_AT, later):
+        project = residensi_madani.parse_project(html, url, checked_at)
+        persist_collection(
+            database,
+            source="residensi_madani",
+            observations=[project],
+            started_at=checked_at,
+            finished_at=checked_at,
+            status="success",
+            commit_sha=COMMIT_SHA,
+        )
+    assert len(list_projects(database)) == 1
+    assert not fetch_rows(database, "SELECT history_id FROM dbo.project_history")
+    rows = fetch_rows(
+        database,
+        "SELECT source, scheme, source_project_id, application_status, "
+        "first_seen, last_seen FROM dbo.projects",
+    )
+    assert rows == [
+        (
+            "residensi_madani",
+            "residensi_madani",
+            "13",
+            "open",
+            utc_timestamp(CHECKED_AT),
+            utc_timestamp(later),
+        )
+    ]
+    run_collections(
+        database,
+        [("residensi_madani", Mock(side_effect=requests.Timeout("unavailable")))],
+        COMMIT_SHA,
+    )
+    assert (
+        fetch_rows(
+            database,
+            "SELECT source, scheme, source_project_id, application_status, "
+            "first_seen, last_seen FROM dbo.projects",
         )
         == rows
     )

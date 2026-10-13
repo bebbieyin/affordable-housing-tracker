@@ -598,3 +598,27 @@ PYTHONPATH=src uv run --frozen python -m collectors.pr1ma "$(git rev-parse HEAD)
 Inspect `collection_runs` for the stored outcome. PR1MA projects marked
 `Open For Registration`, `Open for Sale`, or `Limited Unit` appear in discovery.
 Generic interest forms remain unverified; missing map coordinates remain unavailable.
+
+## Residensi Madani collection
+
+The [Residensi Madani source notes](docs/sources/residensi_madani.md) record
+verified public URLs, status meanings and fixture/smoke evidence. The independent
+collector stores source/scheme `residensi_madani`, official project IDs, application
+status/dates, unit price ranges, territory, images and supplied map coordinates.
+Only confirmed-open projects appear on the dashboard. Missing locality and
+coordinates remain unknown; failed checks preserve previous successful facts.
+
+After applying migrations and configuring SQL access as above, run:
+
+```bash
+PYTHONPATH=src uv run --frozen python -m collectors.residensi_madani "$(git rev-parse HEAD)"
+```
+
+Offline parser/transport tests:
+
+```bash
+uv run --frozen --group test pytest tests/test_residensi_madani.py
+```
+
+SQL tests require the separate `housing_test` database. Collection is manual;
+daily scheduling and Telegram remain Phase 2.
