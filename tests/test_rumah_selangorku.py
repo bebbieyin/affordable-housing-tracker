@@ -11,7 +11,12 @@ import requests
 from bs4 import BeautifulSoup
 
 from collectors import rumah_selangorku
-from collectors.rumah_selangorku import parse_areas, parse_next_page, parse_project
+from collectors.rumah_selangorku import (
+    parse_areas,
+    parse_card_images,
+    parse_next_page,
+    parse_project,
+)
 
 FIXTURES = Path(__file__).parent / "fixtures" / "rumah_selangorku"
 CHECKED_AT = datetime(2026, 10, 12, 13, tzinfo=UTC)
@@ -107,6 +112,24 @@ def test_catalogue_area_is_not_the_developer_address() -> None:
     )
     assert project.name == "RESIDENSI CITRA (PENDAFTARAN LPHS)"
     assert "BANGI" not in (project.locality, project.district)
+
+
+def test_catalogue_card_image_is_kept_and_missing_image_stays_unknown() -> None:
+    """Take the image from the catalogue card; cards without one have none."""
+    html = (
+        f'<a href="{RSK_URL}"><div class="hartanah-card">'
+        '<div class="hartanah-card-img"><img src="/view-document/abc"></div>'
+        "</div></a>"
+        '<a href="/projects/other"><div class="hartanah-card">'
+        '<div class="hartanah-card-img"></div></div></a>'
+    )
+    images = parse_card_images(html, rumah_selangorku.PORTAL + "/projects")
+    assert images == {RSK_URL: rumah_selangorku.PORTAL + "/view-document/abc"}
+    project = parse_project(
+        fixture("rsk_unknown"), RSK_URL, CHECKED_AT, image_url=images[RSK_URL]
+    )
+    assert project.image_url == images[RSK_URL]
+    assert parse_project(fixture("rsk_unknown"), RSK_URL, CHECKED_AT).image_url is None
 
 
 def test_swapped_coordinates_remain_unknown() -> None:
