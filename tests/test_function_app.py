@@ -9,6 +9,7 @@ import pytest
 from mssql_python import OperationalError
 
 import function_app
+from collectors import pr1ma, residensi_madani, rumah_selangorku, rumawip
 from function_app import app, health
 
 
@@ -35,6 +36,7 @@ def test_health_trigger_registration() -> None:
         "health",
         "projects",
         "project_detail",
+        "sources",
     }
     trigger = json.loads(functions[0].get_function_json())["bindings"][0]
     assert trigger["route"] == "health"
@@ -43,7 +45,8 @@ def test_health_trigger_registration() -> None:
 
 
 @pytest.mark.parametrize(
-    "endpoint", [function_app.projects, function_app.project_detail]
+    "endpoint",
+    [function_app.projects, function_app.project_detail, function_app.sources],
 )
 def test_database_unavailable(
     endpoint: object, monkeypatch: pytest.MonkeyPatch
@@ -102,3 +105,58 @@ def test_project_detail(
     assert response.status_code == status
     lookup.assert_called_once_with(connection, 1)
     connection.close.assert_called_once()
+
+
+def test_source_health_response(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Source outcomes come from SQL without invoking collectors."""
+    connection = Mock()
+    monkeypatch.setattr(function_app, "connect_database", Mock(return_value=connection))
+    result = [{"source": "pr1ma", "status": "partial", "observed_count": 3}]
+    reader = Mock(return_value=result)
+    monkeypatch.setattr(function_app, "list_source_health", reader)
+    response = function_app.sources(
+        func.HttpRequest(method="GET", url="http://localhost/api/sources", body=b"")
+    )
+    assert response.status_code == HTTPStatus.OK
+    assert json.loads(response.get_body()) == result
+    reader.assert_called_once_with(connection)
+    connection.close.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "endpoint",
+    [
+        function_app.health,
+        function_app.projects,
+        function_app.project_detail,
+        function_app.sources,
+    ],
+)
+def test_visitor_requests_never_collect(
+    endpoint: object, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Public GETs stay on stored data even when portal collectors are unavailable."""
+    for module in (pr1ma, residensi_madani, rumah_selangorku, rumawip):
+        monkeypatch.setattr(
+            module,
+            "collect_projects",
+            Mock(side_effect=AssertionError("Visitor scrape")),
+        )
+    connection = Mock()
+    monkeypatch.setattr(function_app, "connect_database", Mock(return_value=connection))
+    monkeypatch.setattr(function_app, "list_projects", Mock(return_value=[]))
+    monkeypatch.setattr(
+        function_app, "get_project", Mock(return_value={"project_id": 1})
+    )
+    monkeypatch.setattr(function_app, "list_source_health", Mock(return_value=[]))
+    response = endpoint(
+        func.HttpRequest(
+            method="GET",
+            url="http://localhost/api/projects",
+            body=b"",
+            route_params={"project_id": "1"},
+        )
+    )
+    assert response.status_code == HTTPStatus.OK
+    for module in (pr1ma, residensi_madani, rumah_selangorku, rumawip):
+        module.collect_projects.assert_not_called()

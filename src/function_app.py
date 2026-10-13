@@ -8,6 +8,7 @@ from mssql_python import Error
 
 from database import connect_database
 from listings import get_project, list_projects
+from source_health import list_source_health
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +61,25 @@ def project_detail(req: func.HttpRequest) -> func.HttpResponse:
         return func.HttpResponse(
             '{"error": "Project not found"}',
             status_code=404,
+            mimetype="application/json",
+        )
+    return func.HttpResponse(json.dumps(result), mimetype="application/json")
+
+
+@app.route(route="sources", methods=["GET"])
+def sources(req: func.HttpRequest) -> func.HttpResponse:  # noqa: ARG001
+    """Serve the latest stored collection outcome for each source."""
+    try:
+        connection = connect_database()
+        try:
+            result = list_source_health(connection)
+        finally:
+            connection.close()
+    except (Error, KeyError):
+        logger.error("Source health database unavailable")  # noqa: TRY400 - omit connection credentials
+        return func.HttpResponse(
+            '{"error": "Source health is temporarily unavailable"}',
+            status_code=503,
             mimetype="application/json",
         )
     return func.HttpResponse(json.dumps(result), mimetype="application/json")

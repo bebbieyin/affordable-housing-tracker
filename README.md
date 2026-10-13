@@ -1,10 +1,11 @@
 # Affordable Housing Tracker
 
 A React discovery dashboard and a standalone Python Azure Functions app.
-The HTTP API exposes health, confirmed-open listing, and project-detail endpoints. SQL migrations and
-observation persistence, the collector foundation, and the Rumah Selangorku Residensi Wilayah, and PR1MA Central Region collectors are
-implemented. The dashboard reads stored listings through the API. Other portal collectors and frontend publishing remain pending. Azure infrastructure is
-managed with Terraform.
+The HTTP API serves confirmed-open listings, project details and latest source
+collection outcomes from SQL. All four official portal collectors are implemented
+and can run together through one manual refresh command. The dashboard reads
+stored listings through the API. Frontend publishing remains pending. Azure
+infrastructure is managed with Terraform.
 
 ## Development
 
@@ -622,3 +623,55 @@ uv run --frozen --group test pytest tests/test_residensi_madani.py
 
 SQL tests require the separate `housing_test` database. Collection is manual;
 daily scheduling and Telegram remain Phase 2.
+
+## Combined Phase 1 refresh and source health
+
+After configuring SQL access and applying migrations, run an initial collection:
+
+```bash
+just collect
+```
+
+This is equivalent to:
+
+```bash
+PYTHONPATH=src uv run --frozen python -m collectors "$(git rev-parse HEAD)"
+```
+
+Run from a clean checkout so the recorded SHA identifies the collector code.
+The ordinary entry point runs Rumah Selangorku/KMM, Residensi Wilayah, PR1MA
+Central Region and Residensi Madani sequentially. It prints a stored run ID per
+source. Each source retains its existing access boundaries and request pacing.
+A portal failure does not stop other portals; a common SQL failure stops the
+command and propagates rather than being recorded as a portal failure.
+
+**Phase 1 cadence: refresh manually once a week, and before reviewing or
+publishing listing updates.** Repeat the same command; stored source identities
+prevent duplicate projects and unchanged observations do not add history. No
+scheduled trigger or Telegram notification is introduced. Daily 09:00 MYT
+monitoring remains Phase 2.
+
+Inspect the latest stored outcomes through the standalone API:
+
+```bash
+curl --fail http://localhost:7071/api/sources
+```
+
+`GET /api/sources` returns one latest run per collected source, ordered by source:
+`source`, `run_id`, `started_at`, `finished_at`, `status` (`success`, `partial`,
+`failed`), `observed_count` and `commit_sha`. Times are UTC ISO 8601. Before the
+first collection it returns `[]`; it does not claim uncollected sources succeeded.
+Raw error details remain in `dbo.collection_runs` for operator investigation and
+are not exposed by this public endpoint. `/api/health` remains a liveness check.
+
+Listing/detail responses already include each project's `last_seen`: its last
+successful observation timestamp. Calculate observation age from that timestamp,
+not from the source's most recent run, which may have failed or been partial.
+Failed or unobserved projects retain their previous facts and `last_seen`; absence
+from a collection never creates a closure. All visitor APIs read stored SQL data
+and never invoke collectors.
+
+Verification uses saved portal fixtures and a dedicated `housing_test` SQL
+database to exercise all four real parsers together, repeat refreshes, partial
+results, isolated failures and latest-source reporting. See ClickUp
+[08 — Orchestrate collection and record source health](https://app.clickup.com/t/z8tj1hfjez).
