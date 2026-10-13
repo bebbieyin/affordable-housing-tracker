@@ -1,3 +1,10 @@
+# [1.9.0](https://github.com/bebbieyin/affordable-housing-tracker/compare/v1.8.0...v1.9.0) (2026-10-13)
+
+
+### Features
+
+* CU-z8tj1hfjd5 improve project dashboard ([1fa77ba](https://github.com/bebbieyin/affordable-housing-tracker/commit/1fa77ba4523e05f34b57892fb45c9ea005751421))
+
 # [1.8.0](https://github.com/bebbieyin/affordable-housing-tracker/compare/v1.7.0...v1.8.0) (2026-10-13)
 
 
