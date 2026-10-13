@@ -9,6 +9,7 @@ from mssql_python import Connection
 
 from collectors.normalization import normalize_observation
 from persistence import ProjectObservation, persist_collection
+from telegram_alerts import send_collection_alert
 
 
 @dataclass(frozen=True)
@@ -53,4 +54,6 @@ def run_collections(
             commit_sha=commit_sha,
             error="\n".join(errors) or None,
         )
+        if status != "success":
+            send_collection_alert(source, status, errors)
     return run_ids

@@ -26,6 +26,14 @@ CHECKED_AT = datetime(2026, 10, 12, 1, tzinfo=UTC)
 COMMIT_SHA = "a" * 40
 
 
+@pytest.fixture(autouse=True)
+def no_telegram(monkeypatch: pytest.MonkeyPatch) -> Mock:
+    """Never send real Telegram alerts from collector tests."""
+    alert = Mock()
+    monkeypatch.setattr(runner, "send_collection_alert", alert)
+    return alert
+
+
 def response(body: str, status: int = HTTPStatus.OK) -> requests.Response:
     """Build an offline HTTP response without contacting any source."""
     result = requests.Response()
@@ -367,7 +375,7 @@ def test_one_failed_portal_does_not_stop_the_next_portal(
 
 
 def test_partial_collection_keeps_successful_observations(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, no_telegram: Mock
 ) -> None:
     """Keep good observations and record page/normalization failures independently."""
     writer = Mock(return_value="partial-run")
@@ -386,6 +394,20 @@ def test_partial_collection_keeps_successful_observations(
     assert saved["observations"] == [observation()]
     assert "official detail page was unavailable" in saved["error"]
     assert "Invalid observation" in saved["error"]
+    no_telegram.assert_called_once()
+    assert no_telegram.call_args.args[:2] == ("rumah_selangorku", "partial")
+
+
+def test_successful_collection_sends_no_alert(
+    monkeypatch: pytest.MonkeyPatch, no_telegram: Mock
+) -> None:
+    """Only failed or partial runs alert the maintainer."""
+    monkeypatch.setattr(runner, "persist_collection", Mock())
+    collect = Mock(return_value=CollectionResult(observations=(observation(),)))
+
+    run_collections(Mock(), [("rumah_selangorku", collect)], COMMIT_SHA)
+
+    no_telegram.assert_not_called()
 
 
 def test_verified_empty_result_is_successful_and_has_no_observations(
