@@ -440,7 +440,13 @@ function App() {
               <h1>Which housing scheme fits you?</h1>
             </div>
             <p className="guide-intro">
-              Start with the basic rules below, then confirm your eligibility on the
+              “Rumah mampu milik” means affordable housing. The four programmes
+              below have separate rules and application portals; RUMAWIP is the
+              former name of Residensi Wilayah.
+            </p>
+            <p className="guide-intro">
+              Compare your income, home ownership and connection to the area, then
+              confirm your eligibility and the project’s application status on the
               official portal. Requirements can change and meeting these basics does
               not guarantee approval or financing.
             </p>
@@ -476,6 +482,32 @@ function App() {
                       </ol>
                     </section>
                   </div>
+                  {guide.openOfferIncomeLimits && (
+                    <div className="guide-income-table">
+                      <table>
+                        <caption>
+                          Open offers (Terbuka): monthly income ceilings by home type.
+                          Other offer routes have different rules; check the linked LPHS criteria.
+                        </caption>
+                        <thead>
+                          <tr>
+                            <th scope="col">Type</th>
+                            <th scope="col">Applicant</th>
+                            <th scope="col">Household</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {guide.openOfferIncomeLimits.map((limit) => (
+                            <tr key={limit.type}>
+                              <th scope="row">{limit.type}</th>
+                              <td>{limit.applicant}</td>
+                              <td>{limit.household}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
                   {guide.note && <p className="guide-note">{guide.note}</p>}
                   <div className="guide-actions">
                     <a className="primary-button" href={guide.applyUrl} target="_blank" rel="noreferrer">
