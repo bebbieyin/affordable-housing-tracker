@@ -196,7 +196,7 @@ resource "azurerm_function_app_flex_consumption" "api" {
     SQL_DATABASE                              = azapi_resource.database.name
     AZURE_CLIENT_ID                           = azurerm_user_assigned_identity.functions.client_id
     INFRA_COMMIT_SHA                          = var.infra_commit_sha
-    TELEGRAM_BOT_TOKEN                        = var.telegram_bot_token
+    TELEGRAM_SUBSCRIBER_BOT_TOKEN             = var.telegram_subscriber_bot_token
     TELEGRAM_SUBSCRIBER_CHAT_ID               = var.telegram_subscriber_chat_id
     TELEGRAM_LOGS_BOT_TOKEN                   = var.telegram_logs_bot_token
     TELEGRAM_LOGS_CHAT_ID                     = var.telegram_logs_chat_id

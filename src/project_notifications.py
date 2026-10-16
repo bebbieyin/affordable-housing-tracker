@@ -86,7 +86,7 @@ def queue_project_alert(
 
 def deliver_project_alerts(connection: Connection) -> None:
     """Retry pending events, recording safe failures without stopping collection."""
-    token = os.environ.get("TELEGRAM_BOT_TOKEN")
+    token = os.environ.get("TELEGRAM_SUBSCRIBER_BOT_TOKEN")
     chat_id = os.environ.get("TELEGRAM_SUBSCRIBER_CHAT_ID")
     if not token or not chat_id:
         return

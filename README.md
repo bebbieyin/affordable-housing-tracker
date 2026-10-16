@@ -47,7 +47,7 @@ there when running those commands. Keep the local settings file private.
 Collector failure alerts go to the operator bot through `TELEGRAM_LOGS_BOT_TOKEN`
 and `TELEGRAM_LOGS_CHAT_ID`. Legacy `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID`
 settings are still accepted for operator alerts. Project alerts use
-`TELEGRAM_BOT_TOKEN` and a separate `TELEGRAM_SUBSCRIBER_CHAT_ID` channel/group.
+`TELEGRAM_SUBSCRIBER_BOT_TOKEN` and a separate `TELEGRAM_SUBSCRIBER_CHAT_ID` channel/group.
 A `partial` or `failed` run sends the operator one message naming the source
 and its errors. Missing settings disable that destination without stopping collection.
 Starting only `just dev` will show an unavailable-listings error because Vite
@@ -687,7 +687,7 @@ package; ignored local settings and credentials are excluded.
 
 Configure these additional repository variables using the Terraform outputs:
 `FUNCTION_APP_NAME`, `STATIC_WEB_APP_NAME`, `API_URL` (including `/api`), and
-`FRONTEND_URL`. Configure repository secrets `TELEGRAM_BOT_TOKEN`,
+`FRONTEND_URL`. Configure repository secrets `TELEGRAM_SUBSCRIBER_BOT_TOKEN`,
 `TELEGRAM_SUBSCRIBER_CHAT_ID`, `TELEGRAM_LOGS_BOT_TOKEN` and `TELEGRAM_LOGS_CHAT_ID`.
 The infrastructure workflow passes these secrets to Terraform app settings;
 Terraform state and saved plans therefore contain secrets and must stay private.

@@ -982,7 +982,7 @@ def test_delivery_failures_retry_without_resending_success(
     """A safe failure record survives a retry; delivered events stay delivered."""
     save_run(database, [observation(application_status="unknown")])
     save_run(database, [observation()])
-    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "fake-token")
+    monkeypatch.setenv("TELEGRAM_SUBSCRIBER_BOT_TOKEN", "fake-token")
     monkeypatch.setenv("TELEGRAM_SUBSCRIBER_CHAT_ID", "fake-channel")
     post = Mock(side_effect=requests.ConnectionError("private-token"))
     monkeypatch.setattr("project_notifications.requests.post", post)
@@ -1038,7 +1038,7 @@ def test_telegram_simulation_delivery(
             "Start the Telegram Postman simulation and set TELEGRAM_SIMULATION_URL"
         )
     monkeypatch.setattr("project_notifications.TELEGRAM_API", base_url)
-    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", token)
+    monkeypatch.setenv("TELEGRAM_SUBSCRIBER_BOT_TOKEN", token)
     monkeypatch.setenv("TELEGRAM_SUBSCRIBER_CHAT_ID", "test-channel")
     save_run(database, [])
     save_run(database, [observation()])
