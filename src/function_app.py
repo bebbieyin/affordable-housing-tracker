@@ -2,10 +2,12 @@
 
 import json
 import logging
+from pathlib import Path
 
 import azure.functions as func
 from mssql_python import Error
 
+from collectors.__main__ import collect_all
 from database import connect_database
 from listings import get_project, get_project_history, list_filters, search_projects
 from source_health import list_source_health
@@ -15,10 +17,34 @@ logger = logging.getLogger(__name__)
 app = func.FunctionApp(http_auth_level=func.AuthLevel.ANONYMOUS)
 
 
+@app.timer_trigger(
+    schedule="0 0 1 * * *", arg_name="timer", run_on_startup=False, use_monitor=True
+)
+def daily_collection(timer: func.TimerRequest) -> None:
+    """Refresh stored projects every day at 09:00 Malaysian time."""
+    if timer.past_due:
+        logger.warning("Daily collection timer is past due")
+    commit_sha = Path(__file__).with_name("deployed_commit.txt").read_text().strip()
+    connection = connect_database()
+    try:
+        run_ids = collect_all(connection, commit_sha)
+        logger.info("Daily collection completed: %s", run_ids)
+    finally:
+        connection.close()
+
+
 @app.route(route="health", methods=["GET"])
 def health(req: func.HttpRequest) -> func.HttpResponse:  # noqa: ARG001
     """Confirm that the API is running without accessing external services."""
-    return func.HttpResponse('{"status": "ok"}', mimetype="application/json")
+    revision_file = Path(__file__).with_name("deployed_commit.txt")
+    headers = (
+        {"X-Commit-SHA": revision_file.read_text().strip()}
+        if revision_file.exists()
+        else None
+    )
+    return func.HttpResponse(
+        '{"status": "ok"}', mimetype="application/json", headers=headers
+    )
 
 
 @app.route(route="projects", methods=["GET"])

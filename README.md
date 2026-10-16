@@ -4,8 +4,9 @@ A React discovery dashboard and a standalone Python Azure Functions app.
 The HTTP API serves confirmed-open listings, project details and latest source
 collection outcomes from SQL. All four official portal collectors are implemented
 and can run together through one manual refresh command. The dashboard reads
-stored listings through the API. Frontend publishing remains pending. Azure
-infrastructure is managed with Terraform.
+stored listings through the API. Daily collection, Telegram channel alerts and
+application deployment workflows are implemented; production rollout is pending.
+Azure infrastructure is managed with Terraform.
 
 ## Development
 
@@ -43,10 +44,12 @@ The Functions host reads that setting automatically. Migration and collector
 CLI commands instead read the shell environment; set `SQL_CONNECTION_STRING`
 there when running those commands. Keep the local settings file private.
 
-Collector failure alerts go to Telegram, not the website. Set `TELEGRAM_BOT_TOKEN`
-and `TELEGRAM_CHAT_ID` in the collector's environment (for Azure, as app
-settings or Key Vault references). A `partial` or `failed` run sends one message
-naming the source and its errors. Without both settings, no alert is sent.
+Collector failure alerts go to the operator bot through `TELEGRAM_LOGS_BOT_TOKEN`
+and `TELEGRAM_LOGS_CHAT_ID`. Legacy `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID`
+settings are still accepted for operator alerts. Project alerts use
+`TELEGRAM_BOT_TOKEN` and a separate `TELEGRAM_SUBSCRIBER_CHAT_ID` channel/group.
+A `partial` or `failed` run sends the operator one message naming the source
+and its errors. Missing settings disable that destination without stopping collection.
 Starting only `just dev` will show an unavailable-listings error because Vite
 does not start the API or database.
 
@@ -305,17 +308,19 @@ just db-migrate
 ```
 
 SQL networking allows the Functions subnet. For an administrator outside that
-subnet, temporarily declare an `azurerm_mssql_firewall_rule` in ignored
-`infra/operator.local.tf` for that administrator's exact public IPv4 address.
-Review and apply its Terraform plan, run migrations, then remove that file and
-apply the removal plan. Never add an all-Azure or unrestricted IP rule.
+subnet, run the **Terraform deployment** workflow with `operator_ipv4` set to that
+administrator's exact public IPv4 address. Review the plan and apply it, run
+migrations, then apply again with an empty `operator_ipv4` to remove temporary
+access. Do not deploy another infrastructure revision while that access is in use.
+Never add an all-Azure or unrestricted IP rule.
 
 As the Entra SQL administrator, create the Functions database user with
 `CREATE USER [id-aht-yin001-functions] FROM EXTERNAL PROVIDER`. Grant only
 `SELECT, INSERT, UPDATE` on `dbo.projects` and `SELECT, INSERT` on
 `dbo.collection_runs` and `dbo.project_history`. The application identity needs
-no schema-changing or deletion permission. Use the deployed identity name if
-the suffix changes.
+no schema-changing or deletion permission. After migration 007, also grant
+`SELECT, INSERT` on `dbo.notification_baselines` and `SELECT, INSERT, UPDATE`
+on `dbo.project_notifications`. Use the deployed identity name if the suffix changes.
 
 For integration tests, use a separate SQL Server Developer container/database
 named `housing_test`. Generate a local-only password; bind its port to localhost.
@@ -417,9 +422,8 @@ The command does not apply migrations or schedule future collection.
 
 Offline tests: `uv run --frozen --group test pytest tests/test_rumah_selangorku.py`.
 SQL integration tests use the separate `housing_test` database through
-`SQL_TEST_CONNECTION_STRING`. Production collection has not been deployed or
-scheduled yet. Daily collection and Telegram delivery are part of the tracker
-system and remain to be implemented and deployed.
+`SQL_TEST_CONNECTION_STRING`. Production collection has not been deployed yet. The daily timer and subscriber
+channel notifications are implemented as described below.
 
 ## RUMAWIP / Residensi Wilayah collection
 
@@ -662,7 +666,8 @@ a suitable approval mechanism is agreed. Add these **repository variables**
 | `SQL_ADMIN_LOGIN` | SQL administrator's Entra display name |
 | `SQL_ADMIN_OBJECT_ID` | SQL administrator's Entra object ID |
 
-Run **Terraform deployment** manually from `main`. The default produces a live
+Run **Terraform deployment** manually from `main`. Applying also requires
+`confirm_revision` to equal the full workflow commit SHA. The default produces a live
 plan only. With `apply` selected, it saves that exact plan as a private workflow
 artifact and waits for the `production` environment approval before applying.
 Review the plan job's output first. Plan artifacts can contain sensitive state;
@@ -672,18 +677,42 @@ record the applied infrastructure revision.
 
 ### Application rollout and rollback
 
-Infrastructure and the initial SQL schema are provisioned. The Functions
-identity has table permissions. Frontend publishing and the first production collector refresh remain pending.
-The listing/detail API and frontend client are implemented locally and still
-need application deployment. Set `VITE_API_URL` to `api_url` for the frontend build and keep database access in the
-backend. Run migrations from an approved path into the allowed subnet. Record
-the actual application commit separately when publishing code; the infrastructure
-SHA is not proof of an application deployment.
+The **Application deployment** workflow publishes from `main` only, after local
+quality checks in CI. It authenticates through the existing GitHub OIDC identity,
+remotely builds Python for Flex Consumption, then deploys the prebuilt frontend.
+There is no linked SWA API. Only tracked files under `src/` enter the backend
+package; ignored local settings and credentials are excluded.
 
-For an infrastructure rollback, revert the relevant Terraform change in Git,
-use rebase and merge, then review a new deployment plan. Stop if it proposes
-database replacement or deletion. Application rollback will redeploy a known
-good code revision once the application deployment workflow exists.
+Configure these additional repository variables using the Terraform outputs:
+`FUNCTION_APP_NAME`, `STATIC_WEB_APP_NAME`, `API_URL` (including `/api`), and
+`FRONTEND_URL`. Configure repository secrets `TELEGRAM_BOT_TOKEN`,
+`TELEGRAM_SUBSCRIBER_CHAT_ID`, `TELEGRAM_LOGS_BOT_TOKEN` and `TELEGRAM_LOGS_CHAT_ID`.
+The infrastructure workflow passes these secrets to Terraform app settings;
+Terraform state and saved plans therefore contain secrets and must stay private.
+Never put them in `VITE_*` variables. Backend CORS already allows the SWA origin.
+
+Before the first application rollout, apply all migrations through 007 from the
+administrator's permitted IP and grant the new table permissions described above.
+Remove the temporary IP rule after maintenance. Application deployment does not
+run administrator migrations or grant itself schema permissions.
+
+Dispatch **Application deployment** with `confirm_revision` set to the full
+approved `main` commit SHA. The backend package records `deployed_commit.txt`,
+`GET /api/health` reports it in the `X-Commit-SHA` header, and the frontend exposes
+`/deployment.json`. The workflow checks the backend revision before publishing
+the frontend and records both endpoints and the SHA in its summary.
+
+This repository's current GitHub plan rejects required environment reviewers.
+The infrastructure workflow is disabled pending agreement on an alternative.
+A manual workflow dispatch with explicit full-SHA confirmation is prepared as
+that alternative; do not enable production deployment until it is agreed.
+
+For application rollback, revert the application change on `main`, rerun checks,
+and dispatch the deployment for the resulting commit. This keeps deployed code
+and recorded SHA aligned. Database migrations remain applied; do not delete
+history or roll back schema automatically. For infrastructure rollback, revert
+the Terraform change and review a new plan. Stop if it proposes database
+replacement or deletion.
 
 ## PR1MA Central Region collection
 
@@ -727,8 +756,7 @@ Offline parser/transport tests:
 uv run --frozen --group test pytest tests/test_residensi_madani.py
 ```
 
-SQL tests require the separate `housing_test` database. Collection is manual
-until the system's daily schedule and Telegram delivery are implemented.
+SQL tests require the separate `housing_test` database. Collection can run manually or through the daily timer after application deployment.
 
 ## Combined collection and source health
 
@@ -751,11 +779,12 @@ source. Each source retains its existing access boundaries and request pacing.
 A portal failure does not stop other portals; a common SQL failure stops the
 command and propagates rather than being recorded as a portal failure.
 
-Until scheduled collection is deployed, refresh manually once a week and before
-reviewing or publishing listing updates. Repeat the same command; stored source
-identities prevent duplicate projects and unchanged observations do not add
-history. The system's target schedule is daily at 09:00 MYT, with Telegram
-notifications for confirmed openings and meaningful changes to open listings.
+Until scheduled collection is deployed, refresh manually before publishing listing
+updates. Repeat the same command; stored identities prevent duplicate projects
+and unchanged observations do not add history. After deployment, `daily_collection`
+runs at 09:00 MYT (`0 0 1 * * *` UTC), with startup execution disabled. Local
+settings disable the timer; manual `just collect` remains available. No `TZ` or
+`WEBSITE_TIME_ZONE` is needed on Linux Flex Consumption.
 
 Inspect the latest stored outcomes through the standalone API:
 
@@ -781,3 +810,44 @@ Verification uses saved portal fixtures and a dedicated `housing_test` SQL
 database to exercise all four real parsers together, repeat refreshes, partial
 results, isolated failures and latest-source reporting. See ClickUp
 [08 — Orchestrate collection and record source health](https://app.clickup.com/t/z8tj1hfjez).
+
+## Scheduled collection and subscriber channel alerts
+
+Apply migration `007_project_notifications.sql` before using updated collectors.
+The first **complete successful** run for each source establishes its notification
+baseline without sending existing listings as new alerts. Partial or failed runs
+cannot establish a baseline. Afterward, newly confirmed open projects,
+unknown/closed/upcoming-to-open transitions, and price/application-date changes
+to open projects queue messages in the same SQL transaction as the observation.
+Names, images, developer details, and fluctuating unit counts do not trigger alerts.
+
+Add the project bot to one Telegram channel/group and allow it to post. Use the
+Bot API chat ID (a channel ID often starts with `-100`), which can differ from
+the number in Telegram Web's URL. Set `TELEGRAM_SUBSCRIBER_CHAT_ID` privately.
+Each alert includes the project name, scheme, available area and official link.
+Subscribers join that channel/group; individual bot subscriptions are not implemented.
+
+Both manual combined collection and the daily timer attempt pending deliveries
+after collecting all sources. Delivery failures are stored as safe error types
+and retried on the next refresh, without undoing collection. Successful messages
+record their Telegram message ID and delivery time and are not sent again.
+Concurrent workers lock each delivery row. A process failure after Telegram
+accepts a message but before SQL records success can still cause a duplicate;
+Telegram's `sendMessage` has no idempotency key.
+
+Normal tests use fake Telegram settings and saved portal fixtures. To verify real
+HTTP delivery against the local simulator without sending messages:
+
+```bash
+postman simulation run postman/simulations/notifications.sim.yaml --port 4900
+# In another terminal, with the dedicated housing_test database configured:
+TELEGRAM_SIMULATION_URL=http://127.0.0.1:4900/telegram just test-sql
+```
+
+The simulator models the official Bot API `sendMessage` contract from
+<https://core.telegram.org/bots/api#sendmessage>, including HTTP 403 and HTML 500
+failures. It uses fake credentials only and is never deployed publicly.
+
+Release verification still requires a live production refresh, a channel delivery
+check, observation of the 09:00 timer, and frontend/API/SQL smoke checks. Passing
+fixture and simulator tests does not establish those live results.

@@ -33,3 +33,44 @@ variable "infra_commit_sha" {
   description = "Git commit containing the applied Terraform configuration."
   type        = string
 }
+
+variable "telegram_bot_token" {
+  description = "Project-alert bot token; supplied through GitHub Actions secrets."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "telegram_subscriber_chat_id" {
+  description = "Subscriber channel or group; kept separate from operator alerts."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "telegram_logs_bot_token" {
+  description = "Operator-alert bot token."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "telegram_logs_chat_id" {
+  description = "Private operator-alert chat."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "sql_operator_ipv4" {
+  description = "Temporary exact administrator IPv4 for migrations; empty removes access."
+  type        = string
+  default     = ""
+
+  validation {
+    condition = var.sql_operator_ipv4 == "" || (
+      var.sql_operator_ipv4 != "0.0.0.0" && can(cidrnetmask("${var.sql_operator_ipv4}/32"))
+    )
+    error_message = "Supply one IPv4 address, or leave empty to remove administrator access."
+  }
+}

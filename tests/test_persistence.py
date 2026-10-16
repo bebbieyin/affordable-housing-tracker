@@ -27,6 +27,7 @@ from listings import (
     search_projects,
 )
 from persistence import ProjectObservation, persist_collection, utc_timestamp
+from project_notifications import deliver_project_alerts
 from source_health import list_source_health
 from tests.test_collection import install_portals
 
@@ -56,6 +57,8 @@ def migrated_database() -> Iterator[Connection]:
 def database(migrated_database: Connection) -> Connection:
     """Clear only test data between cases, retaining the migrated schema."""
     with migrated_database.cursor() as cursor:
+        cursor.execute("DELETE dbo.project_notifications")
+        cursor.execute("DELETE dbo.notification_baselines")
         cursor.execute("DELETE dbo.project_history")
         cursor.execute("DELETE dbo.projects")
         cursor.execute("DELETE dbo.collection_runs")
@@ -115,8 +118,9 @@ def test_migrations_are_repeatable(database: Connection) -> None:
         ("004_project_tenure.sql",),
         ("005_project_size_units.sql",),
         ("006_project_expected_completion.sql",),
+        ("007_project_notifications.sql",),
     ]
-    assert len(fetch_rows(database, "SELECT name FROM sys.tables")) == 4  # noqa: PLR2004
+    assert len(fetch_rows(database, "SELECT name FROM sys.tables")) == 6  # noqa: PLR2004
 
 
 def test_repeat_observation_updates_check_time_without_history(
@@ -913,3 +917,136 @@ def test_expected_completion_is_stored_and_changes_preserve_history(
         "2029-12-31",
         "2030-06-30",
     ]
+
+
+def test_notification_baseline_and_repeat_refresh(database: Connection) -> None:
+    """The first successful source run suppresses backlog; new openings queue once."""
+    save_run(database, [observation()])
+    assert (
+        fetch_rows(database, "SELECT notification_id FROM dbo.project_notifications")
+        == []
+    )
+    save_run(database, [observation(), observation(source_project_id="new")])
+    save_run(database, [observation(), observation(source_project_id="new")])
+    assert (
+        len(
+            fetch_rows(
+                database, "SELECT notification_id FROM dbo.project_notifications"
+            )
+        )
+        == 1
+    )
+
+
+@pytest.mark.parametrize("previous_status", ["unknown", "closed"])
+def test_status_opening_and_meaningful_updates_queue_once(
+    database: Connection, previous_status: str
+) -> None:
+    """Persist transitions and price/date changes, ignoring cosmetics and rechecks."""
+    save_run(database, [observation(application_status=previous_status)])
+    opened = observation()
+    save_run(database, [opened])
+    save_run(database, [opened])
+    repriced = replace(opened, price_min=Decimal("160000.00"))
+    save_run(database, [repriced])
+    save_run(database, [replace(repriced, image_url="https://example.test/image")])
+    save_run(database, [replace(repriced, application_end=date(2026, 12, 31))])
+    assert (
+        len(
+            fetch_rows(
+                database, "SELECT notification_id FROM dbo.project_notifications"
+            )
+        )
+        == 3  # noqa: PLR2004
+    )
+
+
+def test_partial_baseline_and_failed_scrapes_create_no_false_alerts(
+    database: Connection,
+) -> None:
+    """Wait for a complete source baseline and preserve all facts on failure."""
+    save_run(database, [observation()], "partial")
+    assert fetch_rows(database, "SELECT source FROM dbo.notification_baselines") == []
+    save_run(database, [observation(), observation(source_project_id="new")])
+    save_run(database, [observation(source_project_id="false-opening")], "failed")
+    assert (
+        fetch_rows(database, "SELECT notification_id FROM dbo.project_notifications")
+        == []
+    )
+    assert len(list_projects(database)) == 2  # noqa: PLR2004
+
+
+def test_delivery_failures_retry_without_resending_success(
+    database: Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A safe failure record survives a retry; delivered events stay delivered."""
+    save_run(database, [observation(application_status="unknown")])
+    save_run(database, [observation()])
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "fake-token")
+    monkeypatch.setenv("TELEGRAM_SUBSCRIBER_CHAT_ID", "fake-channel")
+    post = Mock(side_effect=requests.ConnectionError("private-token"))
+    monkeypatch.setattr("project_notifications.requests.post", post)
+    deliver_project_alerts(database)
+    assert fetch_rows(
+        database,
+        "SELECT attempts, last_error, delivered_at FROM dbo.project_notifications",
+    ) == [(1, "ConnectionError", None)]
+    post.side_effect = None
+    post.return_value.json.return_value = {"ok": True, "result": {"message_id": 123}}
+    deliver_project_alerts(database)
+    deliver_project_alerts(database)
+    assert post.call_count == 2  # noqa: PLR2004
+    assert fetch_rows(
+        database,
+        "SELECT attempts, last_error, telegram_message_id "
+        "FROM dbo.project_notifications "
+        "WHERE delivered_at IS NOT NULL",
+    ) == [(2, None, 123)]
+
+
+def test_delivery_without_configuration_keeps_pending_event(
+    database: Connection,
+) -> None:
+    """An unconfigured destination neither drops an event nor contacts Telegram."""
+    save_run(database, [])
+    save_run(database, [observation()])
+    deliver_project_alerts(database)
+    assert fetch_rows(database, "SELECT attempts FROM dbo.project_notifications") == [
+        (0,)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("token", "expected_attempts", "expected_error"),
+    [
+        ("test-token", 1, None),
+        ("unavailable-token", 2, "HTTPError"),
+        ("rejected-token", 2, "HTTPError"),
+    ],
+)
+def test_telegram_simulation_delivery(
+    database: Connection,
+    monkeypatch: pytest.MonkeyPatch,
+    token: str,
+    expected_attempts: int,
+    expected_error: str | None,
+) -> None:
+    """Exercise real HTTP delivery and deduplication against a Postman simulation."""
+    base_url = os.environ.get("TELEGRAM_SIMULATION_URL")
+    if base_url is None:
+        pytest.skip(
+            "Start the Telegram Postman simulation and set TELEGRAM_SIMULATION_URL"
+        )
+    monkeypatch.setattr("project_notifications.TELEGRAM_API", base_url)
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", token)
+    monkeypatch.setenv("TELEGRAM_SUBSCRIBER_CHAT_ID", "test-channel")
+    save_run(database, [])
+    save_run(database, [observation()])
+    deliver_project_alerts(database)
+    deliver_project_alerts(database)
+    assert fetch_rows(
+        database,
+        "SELECT attempts, last_error, "
+        "CASE WHEN delivered_at IS NULL THEN 0 ELSE 1 END "
+        "FROM dbo.project_notifications",
+    ) == [(expected_attempts, expected_error, int(expected_error is None))]

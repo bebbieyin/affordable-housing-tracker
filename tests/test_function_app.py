@@ -2,6 +2,7 @@
 
 import json
 from http import HTTPStatus
+from pathlib import Path
 from unittest.mock import Mock
 
 import azure.functions as func
@@ -11,6 +12,8 @@ from mssql_python import OperationalError
 import function_app
 from collectors import pr1ma, residensi_madani, rumah_selangorku, rumawip
 from function_app import app, health
+
+REGISTERED_FUNCTIONS = app.get_functions()
 
 
 def test_health_response() -> None:
@@ -28,9 +31,21 @@ def test_health_response() -> None:
     assert json.loads(response.get_body()) == {"status": "ok"}
 
 
+def test_health_reports_packaged_revision(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A smoke check distinguishes the new backend from an old version."""
+    monkeypatch.setattr(function_app, "__file__", str(tmp_path / "function_app.py"))
+    (tmp_path / "deployed_commit.txt").write_text("a" * 40)
+    request = func.HttpRequest(
+        method="GET", url="http://localhost/api/health", body=b""
+    )
+    assert health(request).headers["X-Commit-SHA"] == "a" * 40
+
+
 def test_health_trigger_registration() -> None:
     """The host can discover the public, GET-only health route."""
-    functions = app.get_functions()
+    functions = REGISTERED_FUNCTIONS
 
     assert {function.get_function_name() for function in functions} == {
         "health",
@@ -39,11 +54,44 @@ def test_health_trigger_registration() -> None:
         "filters",
         "project_history",
         "sources",
+        "daily_collection",
     }
-    trigger = json.loads(functions[0].get_function_json())["bindings"][0]
+    health_function = next(f for f in functions if f.get_function_name() == "health")
+    trigger = json.loads(health_function.get_function_json())["bindings"][0]
     assert trigger["route"] == "health"
     assert trigger["methods"] == ["GET"]
     assert trigger["authLevel"] == "ANONYMOUS"
+
+
+def test_daily_collection_schedule() -> None:
+    """The host runs once at 01:00 UTC, with no deployment-startup collection."""
+    function = next(
+        f for f in REGISTERED_FUNCTIONS if f.get_function_name() == "daily_collection"
+    )
+    trigger = json.loads(function.get_function_json())["bindings"][0]
+    assert trigger["schedule"] == "0 0 1 * * *"
+    assert trigger["runOnStartup"] is False
+    assert trigger["useMonitor"] is True
+
+
+@pytest.mark.parametrize("failure", [None, RuntimeError("SQL unavailable")])
+def test_daily_collection_closes_connection(
+    monkeypatch: pytest.MonkeyPatch, failure: Exception | None
+) -> None:
+    """Scheduled runs use the packaged revision and close SQL even on failure."""
+    connection = Mock()
+    collector = Mock(side_effect=failure, return_value={"pr1ma": "run-id"})
+    monkeypatch.setattr(function_app, "connect_database", Mock(return_value=connection))
+    monkeypatch.setattr(function_app, "collect_all", collector)
+    monkeypatch.setattr(Path, "read_text", Mock(return_value="a" * 40))
+    timer = Mock(past_due=False)
+    if failure is None:
+        function_app.daily_collection(timer)
+    else:
+        with pytest.raises(RuntimeError, match="SQL unavailable"):
+            function_app.daily_collection(timer)
+    collector.assert_called_once_with(connection, "a" * 40)
+    connection.close.assert_called_once()
 
 
 @pytest.mark.parametrize(

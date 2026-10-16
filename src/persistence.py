@@ -11,6 +11,8 @@ from uuid import uuid4
 
 from mssql_python import Connection, Cursor
 
+from project_notifications import queue_project_alert
+
 
 @dataclass(frozen=True, kw_only=True)
 class ProjectObservation:
@@ -53,6 +55,7 @@ SELECT_PROJECT = (
 INSERT_PROJECT = (
     "INSERT dbo.projects (source, identity_key, "  # nosec B608 # noqa: S608
     f"{', '.join(PROJECT_COLUMNS)}, first_seen, last_seen, last_run_id) "
+    "OUTPUT INSERTED.project_id "
     f"VALUES (?, ?, {', '.join('?' for _ in PROJECT_COLUMNS)}, ?, ?, ?)"
 )
 UPDATE_PROJECT = (
@@ -70,7 +73,12 @@ def utc_timestamp(value: datetime) -> datetime:
 
 
 def save_observation(
-    cursor: Cursor, source: str, run_id: str, observation: ProjectObservation
+    cursor: Cursor,
+    source: str,
+    run_id: str,
+    observation: ProjectObservation,
+    *,
+    notify: bool = False,
 ) -> None:
     """Update one observed project and retain its previous values on changes."""
     identity = (
@@ -89,6 +97,9 @@ def save_observation(
             INSERT_PROJECT,
             (source, identity_key, *values, observed_at, observed_at, run_id),
         )
+        project_id = cursor.fetchone()[0]
+        if notify:
+            queue_project_alert(cursor, project_id, run_id, None, current)
         return
 
     project_id = existing[0]
@@ -110,6 +121,8 @@ def save_observation(
             ),
         )
     cursor.execute(UPDATE_PROJECT, (*values, observed_at, run_id, project_id))
+    if notify:
+        queue_project_alert(cursor, project_id, run_id, previous, current)
 
 
 def persist_collection(  # noqa: PLR0913 - explicit collection metadata
@@ -129,6 +142,13 @@ def persist_collection(  # noqa: PLR0913 - explicit collection metadata
     try:
         with connection.cursor() as cursor:
             cursor.execute(
+                "SELECT source FROM dbo.notification_baselines "
+                "WITH (UPDLOCK, HOLDLOCK) "
+                "WHERE source = ?",
+                (source,),
+            )
+            notify = cursor.fetchone() is not None
+            cursor.execute(
                 """
                 INSERT dbo.collection_runs
                     (run_id, source, started_at, finished_at, status,
@@ -147,7 +167,11 @@ def persist_collection(  # noqa: PLR0913 - explicit collection metadata
                 ),
             )
             for observation in successful:
-                save_observation(cursor, source, run_id, observation)
+                save_observation(cursor, source, run_id, observation, notify=notify)
+            if not notify and status == "success":
+                cursor.execute(
+                    "INSERT dbo.notification_baselines (source) VALUES (?)", (source,)
+                )
         connection.commit()
     except Exception:
         connection.rollback()

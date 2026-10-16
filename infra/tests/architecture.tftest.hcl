@@ -103,4 +103,30 @@ run "cost_and_access_controls" {
     )
     error_message = "The public API must enforce HTTPS and TLS 1.2."
   }
+  assert {
+    condition     = length(azurerm_mssql_firewall_rule.operator) == 0
+    error_message = "Administrator SQL access must be absent by default."
+  }
+}
+
+run "temporary_operator_access" {
+  command = plan
+  variables {
+    sql_operator_ipv4 = "203.0.113.5"
+  }
+  assert {
+    condition = (
+      azurerm_mssql_firewall_rule.operator[0].start_ip_address == "203.0.113.5" &&
+      azurerm_mssql_firewall_rule.operator[0].end_ip_address == "203.0.113.5"
+    )
+    error_message = "Migration access must allow only the exact administrator IP."
+  }
+}
+
+run "reject_all_azure_access" {
+  command = plan
+  variables {
+    sql_operator_ipv4 = "0.0.0.0"
+  }
+  expect_failures = [var.sql_operator_ipv4]
 }

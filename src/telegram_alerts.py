@@ -14,8 +14,12 @@ logger = logging.getLogger(__name__)
 
 def send_collection_alert(source: str, status: str, errors: list[str]) -> None:
     """Send one failure summary; skip quietly when Telegram is not configured."""
-    token = os.environ.get("TELEGRAM_BOT_TOKEN")
-    chat_id = os.environ.get("TELEGRAM_CHAT_ID")
+    token = os.environ.get("TELEGRAM_LOGS_BOT_TOKEN") or os.environ.get(
+        "TELEGRAM_BOT_TOKEN"
+    )
+    chat_id = os.environ.get("TELEGRAM_LOGS_CHAT_ID") or os.environ.get(
+        "TELEGRAM_CHAT_ID"
+    )
     if not token or not chat_id:
         return
     text = f"Collection {status} for {source}\n" + "\n".join(errors)
