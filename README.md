@@ -668,9 +668,11 @@ a suitable approval mechanism is agreed. Add these **repository variables**
 
 Run **Terraform deployment** manually from `main`. Applying also requires
 `confirm_revision` to equal the full workflow commit SHA. The default produces a live
-plan only. With `apply` selected, it saves that exact plan as a private workflow
-artifact and waits for the `production` environment approval before applying.
-Review the plan job's output first. Plan artifacts can contain sensitive state;
+plan only and saves it as a private workflow artifact. Review that run's plan,
+then dispatch again with `apply`, its `plan_run_id`, and the same full
+`confirm_revision`. Apply verifies the plan run belongs to this workflow and
+commit, and applies the downloaded binary plan without replanning. A new commit
+or expired artifact requires a new plan and review. Plan artifacts can contain sensitive state;
 access is limited to the repository and retention is one day. No client secret
 or automatic apply-on-push is configured. Resource tags and `INFRA_COMMIT_SHA`
 record the applied infrastructure revision.

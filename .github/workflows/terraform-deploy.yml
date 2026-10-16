@@ -15,9 +15,14 @@ on:
         description: "Full main-branch commit SHA approved for apply; unused for plan-only"
         type: string
         default: ""
+      plan_run_id:
+        description: "Successful plan-only workflow run ID to apply after review"
+        type: string
+        default: ""
 
 permissions:
   contents: read
+  actions: read
   id-token: write
 
 concurrency:
@@ -44,7 +49,7 @@ env:
 
 jobs:
   plan:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && !inputs.apply
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -71,12 +76,32 @@ jobs:
           retention-days: 1
 
   apply:
-    if: inputs.apply && inputs.confirm_revision == github.sha
-    needs: plan
+    if: github.ref == 'refs/heads/main' && inputs.apply
     runs-on: ubuntu-latest
     environment: production
     steps:
       - uses: actions/checkout@v4
+      - name: Verify the approved revision and reviewed plan run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPROVED_REVISION: ${{ inputs.confirm_revision }}
+          PLAN_RUN_ID: ${{ inputs.plan_run_id }}
+        run: |
+          test "$APPROVED_REVISION" = "$GITHUB_SHA"
+          test -n "$PLAN_RUN_ID"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PLAN_RUN_ID" > /tmp/reviewed-plan-run.json
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          run = json.loads(Path("/tmp/reviewed-plan-run.json").read_text())
+          assert run["head_sha"] == os.environ["GITHUB_SHA"]
+          assert run["head_branch"] == "main"
+          assert run["path"] == ".github/workflows/terraform-deploy.yml"
+          assert run["event"] == "workflow_dispatch"
+          assert run["conclusion"] == "success"
+          PY
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: "1.15.8"
@@ -84,6 +109,8 @@ jobs:
         with:
           name: terraform-plan
           path: infra
+          run-id: ${{ inputs.plan_run_id }}
+          github-token: ${{ github.token }}
       - name: Initialize Azure Storage state
         env:
           STATE_GROUP: ${{ vars.TF_STATE_RESOURCE_GROUP }}
