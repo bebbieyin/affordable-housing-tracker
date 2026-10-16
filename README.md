@@ -527,7 +527,8 @@ The configuration includes:
   `rg-affordable-housing-tfstate` for Terraform state and the deployment identity.
 - Static Web Apps **Free** in East Asia, independently hosted from the API.
 - Python 3.14 Functions **Flex Consumption** in Southeast Asia, 512 MB, maximum
-  one instance, no always-ready instances, HTTPS, and frontend-origin CORS.
+  one instance, four concurrent HTTP requests, no always-ready instances, HTTPS,
+  and frontend-origin CORS.
 - Azure SQL free-offer serverless database: 32 GB, local backup storage, and
   `AutoPause` when its monthly free limit is exhausted. Terraform's AzAPI
   provider sets these controls because AzureRM does not expose them.

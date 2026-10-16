@@ -173,6 +173,7 @@ resource "azurerm_function_app_flex_consumption" "api" {
   runtime_name                                   = "python"
   runtime_version                                = "3.14"
   maximum_instance_count                         = 1
+  http_concurrency                               = 4
   instance_memory_in_mb                          = 512
   https_only                                     = true
   webdeploy_publish_basic_authentication_enabled = false
