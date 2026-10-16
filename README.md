@@ -788,6 +788,8 @@ and unchanged observations do not add history. After deployment, `daily_collecti
 runs at 09:00 MYT (`0 0 1 * * *` UTC), with startup execution disabled. Local
 settings disable the timer; manual `just collect` remains available. No `TZ` or
 `WEBSITE_TIME_ZONE` is needed on Linux Flex Consumption.
+Failed timer invocations retry three times, 30 seconds apart, so an initial SQL
+resume delay does not immediately lose the day's collection.
 
 Inspect the latest stored outcomes through the standalone API:
 

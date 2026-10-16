@@ -20,6 +20,7 @@ app = func.FunctionApp(http_auth_level=func.AuthLevel.ANONYMOUS)
 @app.timer_trigger(
     schedule="0 0 1 * * *", arg_name="timer", run_on_startup=False, use_monitor=True
 )
+@app.retry(strategy="fixed_delay", max_retry_count="3", delay_interval="00:00:30")
 def daily_collection(timer: func.TimerRequest) -> None:
     """Refresh stored projects every day at 09:00 Malaysian time."""
     if timer.past_due:
