@@ -1,0 +1,10 @@
+{
+  "sanitization": "Only Residensi Wilayah's Tarikh Dijangka Siap field is retained, for the dd/mm/yyyy format no saved detail fixture contains. Tests swap it into an existing saved detail fixture. The yyyy-mm-dd and dd-mm-yyyy formats use the fields already in the saved Residensi Wilayah and Residensi Madani detail fixtures.",
+  "fixtures": [
+    {
+      "file": "rumawip/completion_slash.html",
+      "source_url": "https://residensiwilayah.jwp.gov.my/projek/6cUH2ueHa1xv6VSwKBzE9gmas6CCJt",
+      "captured_at": "2026-10-16T03:50:54.202003+00:00"
+    }
+  ]
+}

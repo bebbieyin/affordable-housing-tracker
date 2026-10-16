@@ -9,14 +9,23 @@ export type Project = {
   source_url: string;
   application_url: string | null;
   image_url: string | null;
+  developer_name: string | null;
+  tenure: "freehold" | "leasehold" | null;
   price_min: number | null;
   price_max: number | null;
+  size_min_sqft: number | null;
+  size_max_sqft: number | null;
+  units_total: number | null;
+  units_available: number | null;
   application_start: string | null;
   application_end: string | null;
+  expected_completion: string | null;
   latitude: number | null;
   longitude: number | null;
   last_seen: string;
 };
+
+export type LocatedProject = Project & { latitude: number; longitude: number };
 
 export type SourceHealth = {
   source: string;
@@ -54,12 +63,14 @@ export function filterProjects(
   query: string,
   scheme: string,
   area: string,
+  state = "",
 ): Project[] {
   const search = query.trim().toLowerCase();
   return projects.filter(
     (project) =>
       project.application_status === "open" &&
       (!scheme || formatScheme(project.scheme) === scheme) &&
+      (!state || (project.state !== null && formatAreaLabel(project.state) === formatAreaLabel(state))) &&
       (!area || [project.state, project.district, project.locality]
         .some((value) => value?.toLowerCase() === area.toLowerCase())) &&
       [project.name, project.locality, project.district, project.state]
@@ -88,6 +99,30 @@ export function formatStatus(status: Project["application_status"]): string {
   return labels[status];
 }
 
+export function formatTenure(tenure: Project["tenure"]): string {
+  const labels = { freehold: "Freehold", leasehold: "Leasehold" };
+  return tenure === null ? "Not provided by official portal" : labels[tenure];
+}
+
+export function formatSize(project: Project): string {
+  const { size_min_sqft: min, size_max_sqft: max } = project;
+  if (min === null || max === null) return "Not provided by official portal";
+  return min === max
+    ? `${min.toLocaleString("en-MY")} sq ft`
+    : `${min.toLocaleString("en-MY")} – ${max.toLocaleString("en-MY")} sq ft`;
+}
+
+export function formatUnits(project: Project): string {
+  const { units_available: available, units_total: total } = project;
+  if (total === null) return "Not provided by official portal";
+  if (available !== null) {
+    return `${available.toLocaleString("en-MY")} of ${total.toLocaleString("en-MY")} available`;
+  }
+  // PR1MA states the whole project's units; other portals state units offered.
+  const scope = project.scheme === "pr1ma" ? "in project" : "offered";
+  return `${total.toLocaleString("en-MY")} ${scope} · availability not published`;
+}
+
 export function formatPrice(price: number | null): string {
   return price === null
     ? "Not provided"
@@ -97,6 +132,13 @@ export function formatPrice(price: number | null): string {
 export function formatArea(project: Project): string {
   return [...new Set([project.locality, project.district, project.state].filter(Boolean))]
     .join(" · ") || "Area not provided";
+}
+
+export function formatAreaLabel(area: string): string {
+  const normalizedArea = area.toLowerCase().replace(/^w\.p\.?\s+/, "");
+  if (normalizedArea === "kuala lumpur") return "Kuala Lumpur";
+  if (normalizedArea === "putrajaya") return "Putrajaya";
+  return area.toLowerCase().replace(/(^|[\s-])\p{L}/gu, (letter) => letter.toUpperCase());
 }
 
 export function formatCheckedAt(value: string): string {
@@ -111,8 +153,22 @@ export function latestCheckedAt(projects: Project[]): string | null {
   );
 }
 
+export function locatedProjects(projects: Project[]): LocatedProject[] {
+  return projects.filter(
+    (project): project is LocatedProject => project.latitude !== null && project.longitude !== null,
+  );
+}
+
 export function mapUrl(project: Project): string | null {
   return project.latitude === null || project.longitude === null
     ? null
-    : `https://www.google.com/maps?q=${project.latitude},${project.longitude}`;
+    : `https://maps.google.com/maps?q=${project.latitude},${project.longitude}&z=15&output=embed`;
+}
+
+// Google's documented Maps URL pins the coordinates; the embed's own
+// "Open in Maps" button opens a blank, unnamed place for bare coordinates.
+export function mapLinkUrl(project: Project): string | null {
+  return project.latitude === null || project.longitude === null
+    ? null
+    : `https://www.google.com/maps/search/?api=1&query=${project.latitude},${project.longitude}`;
 }

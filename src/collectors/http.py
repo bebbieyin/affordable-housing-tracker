@@ -1,23 +1,55 @@
 """Fetch public portal pages with robots checks, bounded waits, and pacing."""
 
+import ssl
 import time
 from http import HTTPStatus
+from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 from urllib.robotparser import RobotFileParser
 
 import requests
+from requests import certs
+from requests.adapters import HTTPAdapter
 
 USER_AGENT = (
     "AffordableHousingTracker/0.1 "
     "(+https://github.com/bebbieyin/affordable-housing-tracker)"
 )
 TIMEOUT = (5, 20)
+# Since 2026-10-16 the JWP servers send *.jwp.gov.my without its DigiCert
+# intermediate. Supplying that public certificate completes the chain; it is
+# still verified against DigiCert's root. Recheck when *.jwp.gov.my is renewed
+# (it expires 2027-03-03): a different intermediate would need adding here.
+JWP_INTERMEDIATE = Path(__file__).with_name(
+    "digicert_global_g2_tls_rsa_sha256_2020_ca1.pem"
+)
+JWP_PORTALS = (
+    "https://residensiwilayah.jwp.gov.my/",
+    "https://residensimadani.jwp.gov.my/",
+)
+
+
+class IntermediateAdapter(HTTPAdapter):
+    """Verify a portal against the usual roots plus one missing intermediate."""
+
+    def __init__(self, intermediate: Path) -> None:
+        """Trust the standard root list and the supplied intermediate only."""
+        self.ssl_context = ssl.create_default_context(cafile=certs.where())
+        self.ssl_context.load_verify_locations(cadata=intermediate.read_text())
+        super().__init__()
+
+    def init_poolmanager(self, *args: object, **kwargs: object) -> None:
+        """Use the supplemented trust for every connection to the portal."""
+        super().init_poolmanager(*args, ssl_context=self.ssl_context, **kwargs)
 
 
 def create_session() -> requests.Session:
     """Create an identifiable HTTP session for one portal collection."""
     session = requests.Session()
     session.headers["User-Agent"] = USER_AGENT
+    adapter = IntermediateAdapter(JWP_INTERMEDIATE)
+    for portal in JWP_PORTALS:
+        session.mount(portal, adapter)
     return session
 
 

@@ -1,0 +1,25 @@
+{
+  "sanitization": "Only the labelled developer-name section is retained. Addresses, contacts, scripts and other content are excluded. Tests combine these live sections with existing saved detail fixtures.",
+  "fixtures": [
+    {
+      "file": "rumah_selangorku/rsk_developer.html",
+      "source_url": "https://ehartanah.lphs.gov.my/projects/Z9EpAevk",
+      "captured_at": "2026-10-15T14:08:49.713531+00:00"
+    },
+    {
+      "file": "rumah_selangorku/kmm_developer.html",
+      "source_url": "https://ehartanah.lphs.gov.my/projects/a2nGw1lw",
+      "captured_at": "2026-10-15T14:08:51.662635+00:00"
+    },
+    {
+      "file": "rumawip/developer.html",
+      "source_url": "https://residensiwilayah.jwp.gov.my/projek/SgXzLIpQvWW2ZbkFlMq2bxHuXMMgX1",
+      "captured_at": "2026-10-15T14:08:59.406507+00:00"
+    },
+    {
+      "file": "residensi_madani/developer.html",
+      "source_url": "https://residensimadani.jwp.gov.my/projek/13",
+      "captured_at": "2026-10-15T14:09:02.002454+00:00"
+    }
+  ]
+}

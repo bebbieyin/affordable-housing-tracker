@@ -11,7 +11,11 @@ import requests
 from bs4 import BeautifulSoup
 
 from collectors.http import create_session, fetch_page, load_robots
-from collectors.normalization import normalize_observation, optional_text
+from collectors.normalization import (
+    explicit_tenure,
+    normalize_observation,
+    optional_text,
+)
 from collectors.runner import CollectionResult, run_collections
 from database import connect_database
 from persistence import ProjectObservation
@@ -134,6 +138,30 @@ def application_date(value: str | None) -> date | None:
     return date(int(year), MONTHS[month], int(day))
 
 
+def completion_date(value: str | None) -> date | None:
+    """Read expected completion written as 2032-04-30, 30-06-2030 or 31/01/2026."""
+    if value in (None, "Tiada Maklumat", ""):
+        return None
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+        return date.fromisoformat(value)
+    day_first = re.fullmatch(r"(\d{2})([-/])(\d{2})\2(\d{4})", value)
+    if day_first is None:
+        message = f"Unrecognised Tarikh Dijangka Siap format: {value!r}"
+        raise ValueError(message)
+    day, _, month, year = day_first.groups()
+    return date(int(year), int(month), int(day))
+
+
+def parse_sizes(soup: BeautifulSoup) -> list[int]:
+    """Read each offered type's "Luas" cell, given in square feet (kps)."""
+    sizes = []
+    for cell in soup.select(".project-details-text table tbody td"):
+        size = re.fullmatch(r"(\d[\d,]*) kps", cell.get_text(" ", strip=True))
+        if size:
+            sizes.append(int(size.group(1).replace(",", "")))
+    return sizes
+
+
 def parse_project(
     html: str,
     source_url: str,
@@ -142,7 +170,7 @@ def parse_project(
     upcoming: bool = False,
     image_url: str | None = None,
 ) -> ProjectObservation:
-    """Extract official application facts rather than construction or stock dates."""
+    """Extract official facts; completion and stock never set application status."""
     soup = BeautifulSoup(html, "html.parser")
     title = soup.select_one(".project-details-text h1")
     information = soup.select_one(".project-information")
@@ -175,6 +203,9 @@ def parse_project(
         text = cells[-1].get_text(" ", strip=True)
         if text.startswith("RM "):
             prices.append(Decimal(text.removeprefix("RM ").replace(",", "")))
+    sizes = parse_sizes(soup)
+    # Units opened for application; the portal publishes no remaining count.
+    units = re.fullmatch(r"\d[\d,]*", fields.get("Bilangan Unit Dibuka", ""))
     latitude = longitude = None
     coordinates = soup.select_one(
         '.project-details-text iframe[src*="maps.google.com/maps"]'
@@ -192,6 +223,8 @@ def parse_project(
                 # Some official maps use garbled degrees/minutes/seconds text.
                 # Keep the listing without inventing a decimal map location.
                 latitude = longitude = None
+    # Some projects state tenure in their free-text details; most do not.
+    description = soup.select_one(".project-details-text").get_text(" ", strip=True)
     canonical_url = project_url(source_url, source_url)
     # Keep the project context; users follow the official login link from here.
     return normalize_observation(
@@ -203,13 +236,19 @@ def parse_project(
             observed_at=observed_at,
             application_url=canonical_url,
             image_url=image_url,
+            developer_name=fields.get("Pemaju"),
+            tenure=explicit_tenure(description),
             locality=locality,
             state=state,
             application_status=status,
             price_min=min(prices) if prices else None,
             price_max=max(prices) if prices else None,
+            size_min_sqft=min(sizes) if sizes else None,
+            size_max_sqft=max(sizes) if sizes else None,
+            units_total=int(units.group().replace(",", "")) if units else None,
             application_start=application_date(fields.get("Tarikh Buka Permohonan")),
             application_end=application_date(fields.get("Tarikh Tutup Permohonan")),
+            expected_completion=completion_date(fields.get("Tarikh Dijangka Siap")),
             latitude=latitude,
             longitude=longitude,
         )

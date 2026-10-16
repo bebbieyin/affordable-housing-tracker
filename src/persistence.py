@@ -23,14 +23,21 @@ class ProjectObservation:
     source_project_id: str | None = None
     application_url: str | None = None
     image_url: str | None = None
+    developer_name: str | None = None
+    tenure: Literal["freehold", "leasehold"] | None = None
     state: str | None = None
     district: str | None = None
     locality: str | None = None
     application_status: Literal["open", "closed", "upcoming", "unknown"] = "unknown"
     price_min: Decimal | None = None
     price_max: Decimal | None = None
+    size_min_sqft: int | None = None
+    size_max_sqft: int | None = None
+    units_total: int | None = None
+    units_available: int | None = None
     application_start: date | None = None
     application_end: date | None = None
+    expected_completion: date | None = None
     latitude: Decimal | None = None
     longitude: Decimal | None = None
 

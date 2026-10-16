@@ -1,6 +1,8 @@
 """Verify public HTTP boundaries, normalization, and independent collection runs."""
 
+import hashlib
 import json
+import ssl
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -84,6 +86,33 @@ def test_http_session_is_identifiable_and_requests_are_bounded(
             SOURCE_URL, timeout=http.TIMEOUT, allow_redirects=False
         )
         sleep.assert_called_once_with(1)
+
+
+def test_only_jwp_portals_trust_the_stored_intermediate() -> None:
+    """JWP servers omit DigiCert's intermediate; verification itself is unchanged."""
+    with http.create_session() as session:
+        for portal in http.JWP_PORTALS:
+            adapter = session.get_adapter(portal + "projek")
+            assert isinstance(adapter, http.IntermediateAdapter)
+            context = adapter.ssl_context
+            assert context.verify_mode == ssl.CERT_REQUIRED
+            assert context.check_hostname
+            names = {
+                dict(field[0] for field in certificate["subject"]).get("commonName")
+                for certificate in context.get_ca_certs()
+            }
+            assert "DigiCert Global G2 TLS RSA SHA256 2020 CA1" in names
+            assert "DigiCert Global Root G2" in names
+        assert not isinstance(session.get_adapter(SOURCE_URL), http.IntermediateAdapter)
+
+
+def test_stored_intermediate_is_the_verified_digicert_certificate() -> None:
+    """The trusted file must stay exactly the certificate verified on 2026-10-16."""
+    pem = http.JWP_INTERMEDIATE.read_text()
+    der = ssl.PEM_cert_to_DER_cert(pem[pem.index("-----BEGIN CERTIFICATE-----") :])
+    assert hashlib.sha256(der).hexdigest().upper() == (
+        "C8025F9FC65FDFC95B3CA8CC7867B9A587B5277973957917463FC813D0B625A9"
+    )
 
 
 def test_robots_denial_never_fetches_the_project(

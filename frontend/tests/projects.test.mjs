@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fetchProjects, fetchSourceHealth, filterProjects, formatArea, formatCheckedAt, formatPrice, formatStatus, getProjectViewState, latestCheckedAt, mapUrl } from "../src/projects.ts";
+import { fetchProjects, fetchSourceHealth, filterProjects, formatArea, formatCheckedAt, formatPrice, formatSize, formatStatus, formatTenure, formatUnits, getProjectViewState, latestCheckedAt, locatedProjects, mapLinkUrl, mapUrl } from "../src/projects.ts";
 
 const project = {
   project_id: 1, name: "Test housing", scheme: "Rumah Selangorku",
@@ -25,6 +25,14 @@ test("area filter matches available state, district, and locality values", () =>
   assert.deepEqual(filterProjects([project], "", "", "Selangor").map(p => p.project_id), [1]);
 });
 
+test("state filter includes equivalent names across official sources", () => {
+  const states = ["Kuala Lumpur", "W.P. KUALA LUMPUR", "W.P KUALA LUMPUR", "Putrajaya", "W.P. PUTRAJAYA", "Selangor", "SELANGOR", null];
+  const listings = states.map((state, index) => ({ ...project, project_id: index, state }));
+  assert.deepEqual(filterProjects(listings, "", "", "", "Kuala Lumpur").map(p => p.project_id), [0, 1, 2]);
+  assert.deepEqual(filterProjects(listings, "", "", "", "Putrajaya").map(p => p.project_id), [3, 4]);
+  assert.deepEqual(filterProjects(listings, "", "", "", "Selangor").map(p => p.project_id), [5, 6]);
+});
+
 test("dashboard distinguishes loading, empty, error, stale, and result states", () => {
   assert.equal(getProjectViewState(true, false, false, 0), "loading");
   assert.equal(getProjectViewState(false, false, false, 0), "empty");
@@ -41,12 +49,38 @@ test("unknown prices and areas are kept unknown and zero prices are preserved", 
   assert.equal(formatArea({ ...project, locality: "Petaling" }), "Petaling · Selangor");
 });
 
+test("tenure shows the official value and keeps a missing value unknown", () => {
+  assert.equal(formatTenure("freehold"), "Freehold");
+  assert.equal(formatTenure("leasehold"), "Leasehold");
+  assert.equal(formatTenure(null), "Not provided by official portal");
+});
+
+test("sizes and unit counts show official values and keep missing values unknown", () => {
+  const blank = { ...project, size_min_sqft: null, size_max_sqft: null, units_total: null, units_available: null };
+  assert.equal(formatSize(blank), "Not provided by official portal");
+  assert.equal(formatSize({ ...blank, size_min_sqft: 800, size_max_sqft: 800 }), "800 sq ft");
+  assert.equal(formatSize({ ...blank, size_min_sqft: 859, size_max_sqft: 1107 }), "859 – 1,107 sq ft");
+  assert.equal(formatUnits(blank), "Not provided by official portal");
+  assert.equal(formatUnits({ ...blank, units_total: 50, units_available: 49 }), "49 of 50 available");
+  assert.equal(formatUnits({ ...blank, units_total: 120, units_available: 0 }), "0 of 120 available");
+  assert.equal(formatUnits({ ...blank, scheme: "rumawip", units_total: 2068 }), "2,068 offered · availability not published");
+  assert.equal(formatUnits({ ...blank, scheme: "pr1ma", units_total: 712 }), "712 in project · availability not published");
+});
+
 test("map links use only supplied coordinates from filtered projects", () => {
   assert.equal(mapUrl(project), null);
   assert.equal(mapUrl({ ...project, latitude: 3 }), null);
   const located = { ...project, latitude: 3.1, longitude: 101.5 };
-  assert.match(mapUrl(located), /maps\?q=3.1,101.5/);
+  assert.equal(mapUrl(located), "https://maps.google.com/maps?q=3.1,101.5&z=15&output=embed");
+  assert.equal(mapLinkUrl(project), null);
+  assert.equal(mapLinkUrl(located), "https://www.google.com/maps/search/?api=1&query=3.1,101.5");
   assert.equal(filterProjects([located], "", "PR1MA", "").length, 0);
+});
+
+test("the project map pins only projects with both official coordinates", () => {
+  const located = { ...project, project_id: 2, latitude: 3.1, longitude: 101.5 };
+  const halfKnown = { ...project, project_id: 3, latitude: 3.1 };
+  assert.deepEqual(locatedProjects([project, located, halfKnown]).map(p => p.project_id), [2]);
 });
 
 test("check times are displayed in Malaysian time", () => {

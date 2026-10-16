@@ -1,29 +1,30 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { guideVerifiedAt, schemeGuides } from "./guides";
 import {
   fetchProjects,
   fetchSourceHealth,
   filterProjects,
+  formatAreaLabel,
   getProjectViewState,
   formatArea,
   formatCheckedAt,
   formatPrice,
   formatScheme,
+  formatSize,
   formatStatus,
+  formatTenure,
+  formatUnits,
   latestCheckedAt,
+  locatedProjects,
+  mapLinkUrl,
   mapUrl,
 } from "./projects";
 import type { Project, SourceHealth } from "./projects";
 import "./style.css";
 
-// Viewports for browsing areas, not project locations.
-const mapBounds: Record<string, string> = {
-  "": "101.3,2.85,101.95,3.4",
-  Selangor: "100.9,2.6,101.95,3.85",
-  "W.P. Kuala Lumpur": "101.60,3.03,101.79,3.25",
-  "W.P. Putrajaya": "101.62,2.86,101.75,3.01",
-};
+// The map library is large, so it loads only when the map view opens.
+const ProjectMap = lazy(() => import("./ProjectMap"));
 
 function Building({ style }: { style: string }) {
   return (
@@ -47,7 +48,6 @@ function ProjectCard({
   project: Project;
   onSelect: (project: Project) => void;
 }) {
-  const locationUrl = mapUrl(project);
   return (
     <article className="project-card">
       <div className="art-wrap">
@@ -67,7 +67,6 @@ function ProjectCard({
         <p className="location">
           ⌖ {formatArea(project)}
         </p>
-        <p className="checked-at">Checked {formatCheckedAt(project.last_seen)}</p>
         <div className="card-price">
           <div>
             <strong>
@@ -78,7 +77,6 @@ function ProjectCard({
 
         </div>
         <div className="card-footer">
-          <span>{locationUrl ? "" : "Location unavailable"}</span>
           <button
             onClick={() => onSelect(project)}
             aria-label={`View details for ${project.name}`}
@@ -126,11 +124,27 @@ function ProjectDetails({
         </p>
         <dl>
           <div>
+            <dt>Developer</dt>
+            <dd>{project.developer_name ?? "Not provided by official portal"}</dd>
+          </div>
+          <div>
+            <dt>Tenure</dt>
+            <dd>{formatTenure(project.tenure)}</dd>
+          </div>
+          <div>
             <dt>Official price</dt>
             <dd>
               {project.price_min !== null ? "From " : ""}{formatPrice(project.price_min)}
               {project.price_max !== null ? ` · Maximum ${formatPrice(project.price_max)}` : ""}
             </dd>
+          </div>
+          <div>
+            <dt>Size</dt>
+            <dd>{formatSize(project)}</dd>
+          </div>
+          <div>
+            <dt>Units</dt>
+            <dd>{formatUnits(project)}</dd>
           </div>
           <div>
             <dt>Application status</dt>
@@ -148,14 +162,29 @@ function ProjectDetails({
             </dd>
           </div>
           <div>
-            <dt>Map location</dt>
-            <dd>
-              {locationUrl ? (
-                <a href={locationUrl} target="_blank" rel="noreferrer">View official coordinates on map ↗</a>
-              ) : "Unavailable"}
-            </dd>
+            <dt>Expected completion</dt>
+            <dd>{project.expected_completion ?? "Not provided by official portal"}</dd>
           </div>
+          {locationUrl === null && (
+            <div>
+              <dt>Map location</dt>
+              <dd>Unavailable</dd>
+            </div>
+          )}
         </dl>
+        {locationUrl !== null && (
+          <div className="detail-map">
+            <iframe
+              title={`Map of ${project.name}`}
+              src={locationUrl}
+              loading="lazy"
+              tabIndex={-1}
+            />
+            <a href={mapLinkUrl(project) ?? undefined} target="_blank" rel="noreferrer">
+              Open in Google Maps ↗
+            </a>
+          </div>
+        )}
         <p className="notice">
           Availability reflects the last successful check. Confirm current details
           and application requirements with the official portal.
@@ -178,6 +207,7 @@ function App() {
   const [query, setQuery] = useState("");
   const [scheme, setScheme] = useState("");
   const [area, setArea] = useState("");
+  const [state, setState] = useState("");
   const [view, setView] = useState("list");
   const [selected, setSelected] = useState<Project | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
@@ -207,11 +237,18 @@ function App() {
       });
     return () => controller.abort();
   }, [attempt]);
-  const results = filterProjects(projects, query, scheme, area);
+  // Memoised so the map only refits its pins when the matching projects change.
+  const results = useMemo(
+    () => filterProjects(projects, query, scheme, area, state),
+    [projects, query, scheme, area, state],
+  );
+  const mappedResults = useMemo(() => locatedProjects(results), [results]);
   const availableSchemes = [...new Set(projects.map((project) => formatScheme(project.scheme)))].sort();
+  const availableStates = [...new Set(projects.map((project) => project.state).filter((value): value is string => Boolean(value)).map(formatAreaLabel))].sort();
   const availableAreas = [...new Map(projects.flatMap((project) =>
-    [project.state, project.district, project.locality].filter((value): value is string => Boolean(value)),
+    [project.district, project.locality].filter((value): value is string => Boolean(value)),
   ).map((value) => [value.toLowerCase(), value])).values()]
+    .filter((value) => !availableStates.includes(formatAreaLabel(value)))
     .sort((left, right) => left.localeCompare(right));
   const lastUpdated = latestCheckedAt(projects);
   const projectViewState = getProjectViewState(loading, Boolean(error), projects.length > 0, results.length);
@@ -276,14 +313,23 @@ function App() {
                   </select>
                 </label>
                 <label>
-                  <span className="field-title">State, district, or locality</span>
+                  <span className="field-title">State</span>
+                  <select value={state} onChange={(event) => setState(event.target.value)}>
+                    <option value="">All states</option>
+                    {availableStates.map((item) => (
+                      <option key={item} value={item}>{formatAreaLabel(item)}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  <span className="field-title">Area</span>
                   <select
                     value={area}
                     onChange={(event) => setArea(event.target.value)}
                   >
                     <option value="">All areas</option>
                     {availableAreas.map((item) => (
-                      <option key={item}>{item}</option>
+                      <option key={item} value={item}>{formatAreaLabel(item)}</option>
                     ))}
                   </select>
                 </label>
@@ -326,27 +372,26 @@ function App() {
                   Listing check status is unavailable. Listings still show their last successful check time.
                 </p>
               )}
-              {(query || scheme || area) && (
+              {(query || scheme || area || state) && (
                 <button
                   className="clear-button"
                   onClick={() => {
                     setQuery("");
                     setScheme("");
                     setArea("");
+                    setState("");
                   }}
                 >
                   Clear filters ✕
                 </button>
               )}
               {view === "map" && !loading && !error && (
-                <section className="map-preview" aria-label="Area map">
-                  <iframe
-                    title={`Map of ${area || "the Klang Valley"}`}
-                    src={`https://www.openstreetmap.org/export/embed.html?bbox=${mapBounds[area] ?? mapBounds[""]}&layer=mapnik`}
-                    loading="lazy"
-                  />
+                <section className="map-preview" aria-label="Project map">
+                  <Suspense fallback={<div className="project-map" role="status">Loading map…</div>}>
+                    <ProjectMap projects={mappedResults} onSelect={setSelected} />
+                  </Suspense>
                   <p>
-                    {results.length} matching {results.length === 1 ? "home" : "homes"} below · Area map · Use each project’s map link for its known location.
+                    {results.length} matching {results.length === 1 ? "home" : "homes"} below · {mappedResults.length} with an official location on the map · Select a pin for details.
                   </p>
                 </section>
               )}
@@ -379,6 +424,7 @@ function App() {
                       setQuery("");
                       setScheme("");
                       setArea("");
+                      setState("");
                     }}
                   >
                     Clear filters

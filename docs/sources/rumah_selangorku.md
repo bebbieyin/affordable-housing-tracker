@@ -35,7 +35,9 @@ application, download applicant documents, or use protected endpoints.
 - `Dari RM ...` supplies a **minimum** price. It does not establish a maximum.
 - The Google map iframe supplies a literal latitude/longitude pair when present.
   Preserve that pair; do not geocode names or developer addresses. Some captured
-  projects have no map, so their coordinates remain unknown.
+  projects have no map, so their coordinates remain unknown. Some put longitude
+  first (`101.52836,2.84859`); a first value above 90 cannot be a latitude, so
+  that pair is swapped back. Degrees/minutes/seconds text stays unknown.
 - `Tarikh Projek Jangka Mula` and the ambiguous `Tarikh` are not labelled
   application dates. Keep application start/end unknown. Their formatting also
   varies; do not use them to derive application status.
