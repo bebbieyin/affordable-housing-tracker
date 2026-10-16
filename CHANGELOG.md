@@ -1,3 +1,10 @@
+## [1.12.4](https://github.com/bebbieyin/affordable-housing-tracker/compare/v1.12.3...v1.12.4) (2026-10-16)
+
+
+### Bug Fixes
+
+* allow concurrent HTTP requests on the single Functions instance ([4542a77](https://github.com/bebbieyin/affordable-housing-tracker/commit/4542a779f971a43708f19add2a2d4d9ec7b5104f))
+
 ## [1.12.3](https://github.com/bebbieyin/affordable-housing-tracker/compare/v1.12.2...v1.12.3) (2026-10-16)
 
 
