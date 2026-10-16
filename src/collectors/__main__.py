@@ -8,11 +8,12 @@ from mssql_python import Connection
 from collectors import pr1ma, residensi_madani, rumah_selangorku, rumawip
 from collectors.runner import run_collections
 from database import connect_database
+from project_notifications import deliver_project_alerts
 
 
 def collect_all(connection: Connection, commit_sha: str) -> dict[str, str]:
     """Run each portal independently using the shared run recorder."""
-    return run_collections(
+    run_ids = run_collections(
         connection,
         [
             ("rumah_selangorku", rumah_selangorku.collect_projects),
@@ -22,6 +23,8 @@ def collect_all(connection: Connection, commit_sha: str) -> dict[str, str]:
         ],
         commit_sha,
     )
+    deliver_project_alerts(connection)
+    return run_ids
 
 
 def main() -> None:

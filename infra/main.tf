@@ -196,6 +196,10 @@ resource "azurerm_function_app_flex_consumption" "api" {
     SQL_DATABASE                              = azapi_resource.database.name
     AZURE_CLIENT_ID                           = azurerm_user_assigned_identity.functions.client_id
     INFRA_COMMIT_SHA                          = var.infra_commit_sha
+    TELEGRAM_BOT_TOKEN                        = var.telegram_bot_token
+    TELEGRAM_SUBSCRIBER_CHAT_ID               = var.telegram_subscriber_chat_id
+    TELEGRAM_LOGS_BOT_TOKEN                   = var.telegram_logs_bot_token
+    TELEGRAM_LOGS_CHAT_ID                     = var.telegram_logs_chat_id
   }
 
   site_config {
@@ -234,6 +238,14 @@ resource "azurerm_mssql_server" "app" {
     tenant_id                   = data.azurerm_client_config.current.tenant_id
     azuread_authentication_only = true
   }
+}
+
+resource "azurerm_mssql_firewall_rule" "operator" {
+  count            = var.sql_operator_ipv4 == "" ? 0 : 1
+  name             = "temporary-migration-operator"
+  server_id        = azurerm_mssql_server.app.id
+  start_ip_address = var.sql_operator_ipv4
+  end_ip_address   = var.sql_operator_ipv4
 }
 
 resource "azurerm_mssql_virtual_network_rule" "functions" {

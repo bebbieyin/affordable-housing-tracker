@@ -1,0 +1,105 @@
+name: Application deployment
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_revision:
+        description: "Full main-branch commit SHA approved for production"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: application-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - name: Confirm the approved production revision
+        run: test "$APPROVED_REVISION" = "$GITHUB_SHA"
+        env:
+          APPROVED_REVISION: ${{ inputs.confirm_revision }}
+      - uses: astral-sh/setup-uv@v7.3.0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Check application
+        run: |
+          uv sync --frozen --all-groups
+          uv run --frozen ruff check .
+          uv run --frozen ruff format --check .
+          uv run --frozen bandit -r src tests -s B101
+          uv run --frozen pytest
+          pnpm install --frozen-lockfile
+          pnpm build
+          pnpm test:frontend
+        env:
+          VITE_API_URL: ${{ vars.API_URL }}
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Stage a secret-free Functions package and revision
+        run: |
+          mkdir -p build/functions
+          git archive HEAD src | tar -x --strip-components=1 -C build/functions
+          printf '%s' "$GITHUB_SHA" > build/functions/deployed_commit.txt
+          printf '{"commit_sha":"%s"}\n' "$GITHUB_SHA" > frontend/dist/deployment.json
+          test -n "$API_URL"
+        env:
+          API_URL: ${{ vars.API_URL }}
+      - uses: Azure/functions-action@v1
+        with:
+          app-name: ${{ vars.FUNCTION_APP_NAME }}
+          package: build/functions
+          remote-build: true
+      - name: Verify the running API revision
+        env:
+          API_URL: ${{ vars.API_URL }}
+        run: |
+          curl --fail --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 \
+            --dump-header build/api.headers "$API_URL/health" > build/health.json
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          assert json.loads(Path("build/health.json").read_text()) == {"status": "ok"}
+          headers = Path("build/api.headers").read_text().lower()
+          assert f"x-commit-sha: {os.environ['GITHUB_SHA']}" in headers
+          PY
+      - name: Obtain Static Web Apps deployment token
+        id: frontend-token
+        run: |
+          deployment_token="$(az staticwebapp secrets list --name "$STATIC_WEB_APP_NAME" --resource-group "$RESOURCE_GROUP" --query properties.apiKey -o tsv)"
+          echo "::add-mask::$deployment_token"
+          printf 'token=%s\n' "$deployment_token" >> "$GITHUB_OUTPUT"
+        env:
+          STATIC_WEB_APP_NAME: ${{ vars.STATIC_WEB_APP_NAME }}
+          RESOURCE_GROUP: rg-affordable-housing-prod
+      - uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ steps.frontend-token.outputs.token }}
+          action: upload
+          app_location: frontend/dist
+          output_location: ""
+          skip_app_build: true
+          skip_api_build: true
+      - name: Record deployed revision
+        run: |
+          printf 'Deployed application commit: `%s`\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Frontend: %s\nAPI: %s\n' "$FRONTEND_URL" "$API_URL" >> "$GITHUB_STEP_SUMMARY"
+        env:
+          FRONTEND_URL: ${{ vars.FRONTEND_URL }}
+          API_URL: ${{ vars.API_URL }}

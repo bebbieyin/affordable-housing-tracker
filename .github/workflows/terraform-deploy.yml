@@ -7,6 +7,14 @@ on:
         description: "Apply after reviewing costs and approving the production environment"
         type: boolean
         default: false
+      operator_ipv4:
+        description: "Temporary exact administrator IPv4 for migrations; empty removes access"
+        type: string
+        default: ""
+      confirm_revision:
+        description: "Full main-branch commit SHA approved for apply; unused for plan-only"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -27,6 +35,11 @@ env:
   TF_VAR_sql_admin_login: ${{ vars.SQL_ADMIN_LOGIN }}
   TF_VAR_sql_admin_object_id: ${{ vars.SQL_ADMIN_OBJECT_ID }}
   TF_VAR_infra_commit_sha: ${{ github.sha }}
+  TF_VAR_sql_operator_ipv4: ${{ inputs.operator_ipv4 }}
+  TF_VAR_telegram_bot_token: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+  TF_VAR_telegram_subscriber_chat_id: ${{ secrets.TELEGRAM_SUBSCRIBER_CHAT_ID }}
+  TF_VAR_telegram_logs_bot_token: ${{ secrets.TELEGRAM_LOGS_BOT_TOKEN }}
+  TF_VAR_telegram_logs_chat_id: ${{ secrets.TELEGRAM_LOGS_CHAT_ID }}
   TF_IN_AUTOMATION: "true"
 
 jobs:
@@ -58,7 +71,7 @@ jobs:
           retention-days: 1
 
   apply:
-    if: inputs.apply
+    if: inputs.apply && inputs.confirm_revision == github.sha
     needs: plan
     runs-on: ubuntu-latest
     environment: production

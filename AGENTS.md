@@ -138,9 +138,11 @@ The repository contains the React discovery dashboard and scheme guide, stored-
 data listing/detail/filter/history APIs, Azure SQL migrations, all four portal
 collectors, the combined collector runner and source-health API, and Terraform
 infrastructure. The map view pins matching projects with official coordinates
-on free OpenFreeMap tiles (MapLibre GL JS). Azure publishing, scheduled
-collection, and the complete subscriber notification flow remain unfinished
-until implemented and verified. Keep setup commands in `README.md` and
+on free OpenFreeMap tiles (MapLibre GL JS). Application publishing workflows, the
+daily collection timer and one-channel
+Telegram project alerts are implemented. Production rollout and live release
+verification remain pending. Individual bot subscriptions are outside the current
+scope. Keep setup commands in `README.md` and
 `justfile` current.
 
 - Setup: `just setup`.

@@ -63,3 +63,17 @@ def test_delivery_failure_is_logged_without_the_token(
 
     assert "ConnectionError" in caplog.text
     assert "secret-token" not in caplog.text
+
+
+def test_operator_settings_override_legacy_settings(
+    post: Mock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Collector failures go to the operator bot/chat, separate from project alerts."""
+    monkeypatch.setenv("TELEGRAM_LOGS_BOT_TOKEN", "operator-token")
+    monkeypatch.setenv("TELEGRAM_LOGS_CHAT_ID", "operator-chat")
+    send_collection_alert("pr1ma", "failed", ["error"])
+    assert (
+        post.call_args.args[0]
+        == "https://api.telegram.org/botoperator-token/sendMessage"
+    )
+    assert post.call_args.kwargs["json"]["chat_id"] == "operator-chat"
