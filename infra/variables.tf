@@ -34,7 +34,7 @@ variable "infra_commit_sha" {
   type        = string
 }
 
-variable "telegram_bot_token" {
+variable "telegram_subscriber_bot_token" {
   description = "Project-alert bot token; supplied through GitHub Actions secrets."
   type        = string
   sensitive   = true

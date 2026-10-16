@@ -41,7 +41,7 @@ env:
   TF_VAR_sql_admin_object_id: ${{ vars.SQL_ADMIN_OBJECT_ID }}
   TF_VAR_infra_commit_sha: ${{ github.sha }}
   TF_VAR_sql_operator_ipv4: ${{ inputs.operator_ipv4 }}
-  TF_VAR_telegram_bot_token: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+  TF_VAR_telegram_subscriber_bot_token: ${{ secrets.TELEGRAM_SUBSCRIBER_BOT_TOKEN }}
   TF_VAR_telegram_subscriber_chat_id: ${{ secrets.TELEGRAM_SUBSCRIBER_CHAT_ID }}
   TF_VAR_telegram_logs_bot_token: ${{ secrets.TELEGRAM_LOGS_BOT_TOKEN }}
   TF_VAR_telegram_logs_chat_id: ${{ secrets.TELEGRAM_LOGS_CHAT_ID }}
