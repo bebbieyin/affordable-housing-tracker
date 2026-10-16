@@ -11,7 +11,11 @@ import requests
 from bs4 import BeautifulSoup
 
 from collectors.http import create_session, fetch_page, load_robots
-from collectors.normalization import normalize_observation, optional_text
+from collectors.normalization import (
+    explicit_tenure,
+    normalize_observation,
+    optional_text,
+)
 from collectors.runner import CollectionResult, run_collections
 from database import connect_database
 from persistence import ProjectObservation
@@ -106,6 +110,23 @@ def parse_project(
         else None
     )
     image = details.select_one("img.propertyhero[src]")
+    # Some descriptions state tenure; linked brochure PDFs are not read.
+    description = details.select_one(".propertyparagraph")
+    # The first key fact reads like "Apartment 650 Units": the whole project.
+    unit_fact = details.select_one(".detailsitem")
+    units = (
+        re.search(r"(\d[\d,]*) Units$", unit_fact.get_text(" ", strip=True))
+        if unit_fact
+        else None
+    )
+    # Key facts list floor plans, e.g. "Type A :859 Sqft (3 Bedrooms, 2 Bathrooms)".
+    sizes = []
+    for plan in soup.select('#Keyfact a[href*="/Floor_Plan/"] li'):
+        size = re.search(
+            r":\s*(\d[\d,]*)\s*sqft", plan.get_text(" ", strip=True), re.IGNORECASE
+        )
+        if size:
+            sizes.append(int(size.group(1).replace(",", "")))
     latitude = longitude = None
     map_frame = soup.select_one(
         '.access-section .map iframe[src*="www.google.com/maps/embed"]'
@@ -122,6 +143,12 @@ def parse_project(
             source_url=canonical_url,
             name=name,
             scheme="pr1ma",
+            # Central detail pages do not explicitly identify the developer.
+            # Key-handover contacts and project brands are not developer evidence.
+            developer_name=None,
+            tenure=explicit_tenure(
+                description.get_text(" ", strip=True) if description else None
+            ),
             observed_at=observed_at,
             application_url=canonical_url,
             image_url=urljoin(PORTAL, str(image["src"]).strip()) if image else None,
@@ -131,6 +158,9 @@ def parse_project(
             if status
             else "unknown",
             price_min=Decimal(amount.group(1).replace(",", "")) if amount else None,
+            size_min_sqft=min(sizes) if sizes else None,
+            size_max_sqft=max(sizes) if sizes else None,
+            units_total=int(units.group(1).replace(",", "")) if units else None,
             latitude=latitude,
             longitude=longitude,
         )

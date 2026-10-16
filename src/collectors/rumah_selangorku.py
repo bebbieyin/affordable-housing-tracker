@@ -1,6 +1,7 @@
 """Collect Rumah Selangorku and Komersial Mampu Milik projects."""
 
 import argparse
+import re
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from http import HTTPStatus
@@ -10,7 +11,12 @@ import requests
 from bs4 import BeautifulSoup
 
 from collectors.http import create_session, fetch_page, load_robots
-from collectors.normalization import normalize_observation, optional_text
+from collectors.normalization import (
+    Tenure,
+    explicit_tenure,
+    normalize_observation,
+    optional_text,
+)
 from collectors.runner import CollectionResult, run_collections
 from database import connect_database
 from persistence import ProjectObservation
@@ -115,6 +121,69 @@ def parse_next_page(html: str, source_url: str) -> str | None:
     return link
 
 
+def parse_developer_name(soup: BeautifulSoup) -> str | None:
+    """Read only the company heading inside the labelled developer card."""
+    for heading in soup.select(".card-header h5"):
+        if heading.get_text(" ", strip=True) == "MAKLUMAT PEMAJU":
+            card = heading.find_parent(class_="card")
+            name = card.select_one(".card-body h6")
+            return name.get_text(" ", strip=True) if name else None
+    return None
+
+
+def parse_tenure(soup: BeautifulSoup) -> Tenure | None:
+    """Read only the labelled project tenure field, not free-text descriptions."""
+    for label in soup.select("li strong"):
+        if label.get_text(" ", strip=True) == "Jenis Pajakan Projek:":
+            value = label.parent.find_next_sibling("div")
+            return explicit_tenure(value.get_text(" ", strip=True)) if value else None
+    return None
+
+
+def parse_unit_counts(soup: BeautifulSoup) -> dict[str, int]:
+    """Read the labelled unit tiles; available stock is not application status."""
+    counts = {}
+    for tile in soup.select(".baki-unit-tile"):
+        label = tile.select_one(".baki-unit-tile__label")
+        value = tile.select_one(".baki-unit-tile__value")
+        number = (
+            re.fullmatch(r"(\d[\d,]*) unit", value.get_text(" ", strip=True))
+            if value
+            else None
+        )
+        if label is not None and number is not None:
+            counts[label.get_text(" ", strip=True)] = int(
+                number.group(1).replace(",", "")
+            )
+    return counts
+
+
+def parse_coordinates(soup: BeautifulSoup) -> tuple[Decimal | None, Decimal | None]:
+    """Read the official map's latitude/longitude; unreadable pairs stay unknown."""
+    map_frame = soup.select_one("#gmap_canvas")
+    if map_frame is None:
+        return None, None
+    coordinates = (
+        parse_qs(urlsplit(str(map_frame.get("src", ""))).query)
+        .get("q", [""])[0]
+        .split(",")
+    )
+    if len(coordinates) != 2:  # noqa: PLR2004 - latitude, longitude
+        return None, None
+    try:
+        latitude, longitude = (Decimal(value) for value in coordinates)
+    except InvalidOperation:
+        # Some entries use degrees/minutes/seconds text; keep the map unknown.
+        return None, None
+    # Some entries put longitude first. A latitude never exceeds 90, so swap the
+    # pair back; if neither value fits, keep the map unknown.
+    if abs(latitude) > MAX_LATITUDE:
+        latitude, longitude = longitude, latitude
+    if abs(latitude) > MAX_LATITUDE:
+        return None, None
+    return latitude, longitude
+
+
 def parse_project(
     html: str,
     source_url: str,
@@ -141,23 +210,7 @@ def parse_project(
         text = price.get_text(" ", strip=True)
         if text.startswith("Dari RM "):
             price_min = Decimal(text.removeprefix("Dari RM ").replace(",", ""))
-    latitude = longitude = None
-    map_frame = soup.select_one("#gmap_canvas")
-    if map_frame is not None:
-        coordinates = (
-            parse_qs(urlsplit(str(map_frame.get("src", ""))).query)
-            .get("q", [""])[0]
-            .split(",")
-        )
-        if len(coordinates) == 2:  # noqa: PLR2004 - latitude, longitude
-            try:
-                latitude, longitude = (Decimal(value) for value in coordinates)
-            except InvalidOperation:
-                # Some entries use degrees/minutes/seconds text; keep the map unknown.
-                latitude = longitude = None
-            # Some portal entries are swapped (longitude first); never guess a fix.
-            if latitude is not None and abs(latitude) > MAX_LATITUDE:
-                latitude = longitude = None
+    latitude, longitude = parse_coordinates(soup)
     hint = soup.select_one(".baki-unit-callout__hint")
     status = "unknown"
     if hint is not None and hint.get_text(" ", strip=True) == (
@@ -166,6 +219,8 @@ def parse_project(
         status = "open"
     canonical_url = project_url(source_url, source_url)
     locality, district, state = area
+    # Detail pages publish unit counts but no unit sizes.
+    units = parse_unit_counts(soup)
     return normalize_observation(
         ProjectObservation(
             source_url=canonical_url,
@@ -177,11 +232,15 @@ def parse_project(
             # instructions; developer registration may use a different process.
             application_url=canonical_url,
             image_url=image_url,
+            developer_name=parse_developer_name(soup),
+            tenure=parse_tenure(soup),
             locality=locality,
             district=district,
             state=state,
             application_status=status,
             price_min=price_min,
+            units_total=units.get("Jumlah Unit"),
+            units_available=units.get("Tersedia"),
             latitude=latitude,
             longitude=longitude,
         )

@@ -41,6 +41,8 @@ an error, never evidence that existing projects have closed.
 - `Tarikh Buka Permohonan` and `Tarikh Tutup Permohonan` are application dates.
   English abbreviated months are parsed; `Tiada Maklumat` remains unknown.
   `Tarikh Dijangka Siap` is construction completion, not an application deadline.
+  It is stored as `expected_completion`, read like Residensi Wilayah's field
+  (`2029-12-31` or `30-09-2028` so far).
 - The official Google map iframe supplies coordinates, rounded to SQL precision.
   Absent or nondecimal coordinates remain unknown. Images are retained as official
   catalogue URLs; the collector does not crawl their separate image host.
@@ -85,7 +87,8 @@ preserves first/last successful times and project facts. Frontend tests verify
 scheme/territory filtering and consistent list/map exclusion of closed projects.
 
 Collection is manual. Source orchestration belongs to task 08; daily scheduling
-and Telegram remain Phase 2. No Azure deployment is included.
+and subscriber-facing Telegram alerts remain to be implemented. No Azure
+deployment is included.
 
 ## Local database and dashboard verification
 

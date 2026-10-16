@@ -1,0 +1,25 @@
+{
+  "sanitization": "Only the section that states tenure is retained: the Residensi Wilayah Spesifikasi section or the PR1MA project description, exactly as served, including the portal's mojibake. Tests insert these live sections into existing saved detail fixtures. Rumah Selangorku tests use the Jenis Pajakan Projek field already in its saved detail fixtures. No Residensi Madani project stated tenure when captured; its test reuses the Residensi Wilayah sections because both portals share the same detail markup.",
+  "fixtures": [
+    {
+      "file": "rumawip/tenure_leasehold.html",
+      "source_url": "https://residensiwilayah.jwp.gov.my/projek/XAX3qU4sZ7KpXAV4pZ2wCcne5iwa9w",
+      "captured_at": "2026-10-15T15:19:16.105089+00:00"
+    },
+    {
+      "file": "rumawip/tenure_freehold.html",
+      "source_url": "https://residensiwilayah.jwp.gov.my/projek/iaCYi0Nr6A3XWkiMdtU7WETgi52b9u",
+      "captured_at": "2026-10-15T15:20:17.875797+00:00"
+    },
+    {
+      "file": "rumawip/tenure_temporary_title.html",
+      "source_url": "https://residensiwilayah.jwp.gov.my/projek/S9SClCqKAdF6TSYtSTMiT1odFLJr2r",
+      "captured_at": "2026-10-15T15:14:01.933781+00:00"
+    },
+    {
+      "file": "pr1ma/tenure_description.html",
+      "source_url": "https://www.pr1ma.my/properties/residensi-bandar-bukit-mahkota",
+      "captured_at": "2026-10-15T15:10:05.106297+00:00"
+    }
+  ]
+}

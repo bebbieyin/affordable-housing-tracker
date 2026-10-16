@@ -39,6 +39,8 @@ after task 04's acceptance tests and documented live smoke check passed.
 - `Tarikh Buka Permohonan` and `Tarikh Tutup Permohonan` supply application dates
   in English abbreviated-month format. `Tiada Maklumat` stays unknown.
   `Tarikh Dijangka Siap` is construction completion, never an application deadline.
+  It is stored as `expected_completion` from `2032-04-30`, `30-06-2030` or
+  `31/01/2026` (day first); any other format fails the project's check.
 - The official Google map iframe supplies a literal latitude/longitude pair.
   Preserve it at SQL precision. No geocoding or invented coordinates.
 - J Satin (Fasa 1) supplies garbled degrees/minutes/seconds text in its map URL.

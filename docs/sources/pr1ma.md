@@ -85,7 +85,8 @@ territory and map/list filters. A URL rename will need an identity migration.
 
 No new schema migration is required: existing migrations 001 and 002 accept
 source/scheme `pr1ma`, canonical URL identity and all parsed optional fields.
-Collection is manual; scheduling and Telegram remain Phase 2.
+Collection is manual; automated scheduling and subscriber-facing Telegram alerts
+remain to be implemented.
 
 ## Local collection and website sync
 

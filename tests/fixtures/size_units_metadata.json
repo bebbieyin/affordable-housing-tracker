@@ -1,0 +1,15 @@
+{
+  "sanitization": "Only the section holding the value is retained: PR1MA's Key facts block (site plan, floor plans, facilities and checklist links) and Residensi Madani's Bilangan Unit Dibuka field. Tests insert them into existing saved detail fixtures. Rumah Selangorku and Residensi Wilayah tests use the unit tiles, unit-type tables and unit fields already in their saved detail fixtures.",
+  "fixtures": [
+    {
+      "file": "pr1ma/floor_plans.html",
+      "source_url": "https://www.pr1ma.my/properties/residensi-bandar-bukit-mahkota",
+      "captured_at": "2026-10-15T15:10:05.106297+00:00"
+    },
+    {
+      "file": "residensi_madani/units.html",
+      "source_url": "https://residensimadani.jwp.gov.my/projek/13",
+      "captured_at": "2026-10-15T15:10:25.001562+00:00"
+    }
+  ]
+}

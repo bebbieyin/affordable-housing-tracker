@@ -119,6 +119,85 @@ collector is added.
 | Komersial Mampu Milik | `rumah_selangorku.py` | Catalogue <https://ehartanah.lphs.gov.my/projects?projek_type=K01>, then each project's detail page `/projects/<id>` |
 | RUMAWIP / Residensi Wilayah | `rumawip.py` | Catalogue <https://residensiwilayah.jwp.gov.my/projek>, following pagination, then each project's detail page `/projek/<id>` |
 
+## Developer names
+
+Collectors store optional `developer_name` from the official project detail:
+Rumah Selangorku/KMM's **MAKLUMAT PEMAJU** company heading, and Residensi
+Wilayah/Madani's **Pemaju** field. Layout whitespace is normalized. Missing
+names remain `null`; project brands and handover contacts are not substitutes.
+PR1MA Central detail pages currently provide no explicit developer field, so
+its developer names remain unknown.
+
+Apply migration `003_project_developer.sql` with `just db-migrate` before running
+updated collectors or the API, then use `just collect` to refresh existing projects.
+Listing and detail JSON responses include `developer_name` as a string or `null`.
+Developer changes are retained in project history; old history snapshots created
+before this field was introduced do not contain it.
+
+The [live developer coverage report](docs/sources/developer_coverage.md) lists
+projects whose developer information could not be found and any collection failures.
+
+## Tenure
+
+Collectors store optional `tenure` as `freehold`, `leasehold` or `null`, only
+when the official project detail states it:
+
+| Scheme | Tenure evidence |
+| --- | --- |
+| Rumah Selangorku / KMM | The labelled **Jenis Pajakan Projek** field |
+| Residensi Wilayah / Madani | Free text in the project details, such as `Status Hartanah : Leasehold` or `Status Tanah : Pegangan Bebas` |
+| PR1MA Central | The project description, such as "a freehold status" |
+
+Only "freehold", "pegangan bebas" (freehold) and "leasehold" count. A page that
+states neither, or both, stays `null`. "Pajakan" alone is not evidence, because
+Selangor's field label uses it for freehold projects too. Lease periods are not
+stored. Temporary titles (`Hak Milik Sementara`), land-title numbers and loan
+tenure are ignored. PR1MA brochure PDFs are not read, and Residensi Madani pages
+currently state no tenure.
+
+Apply migration `004_project_tenure.sql` with `just db-migrate`, then refresh with
+`just collect`. Listing and detail JSON responses include `tenure`, and the
+project detail view shows it. Tenure changes are retained in project history.
+
+## Size and units
+
+Collectors store optional whole numbers, `null` when the official detail does not
+state them:
+
+- `size_min_sqft` / `size_max_sqft`: the smallest and largest offered unit size in
+  square feet, like the price range.
+- `units_total`: the number of units the listing offers.
+- `units_available`: units still available, only where the portal states it.
+
+| Scheme | Size | `units_total` | `units_available` |
+| --- | --- | --- | --- |
+| Rumah Selangorku / KMM | Not published | **Jumlah Unit** tile | **Tersedia** tile |
+| Residensi Wilayah / Madani | **Luas** column of **Pilihan Kediaman** (`kps` is square feet) | **Bilangan Unit Dibuka** (units opened for application) | Not published |
+| PR1MA Central | Floor plans in the project's Key facts | The whole project's units, e.g. "Apartment 650 Units" | Not published |
+
+A total is never shown as availability. Available units change as applications
+are processed, so each change is kept in project history. The page-wide summary
+sizes and Residensi Madani's scheme-rules pop-up are not read.
+
+Apply migration `005_project_size_units.sql` with `just db-migrate`, then refresh
+with `just collect`. The project detail view shows size and units.
+
+## Expected completion
+
+`expected_completion` is the official expected completion date, `null` when not
+stated. Only Residensi Wilayah and Residensi Madani publish it, in the labelled
+**Tarikh Dijangka Siap** field. It is not an application deadline and never sets
+application status.
+
+The field is written as `2032-04-30`, `30-06-2030` or `31/01/2026` (day first);
+`Tiada Maklumat` stays unknown. Any other format fails that project's check: the
+run is recorded as partial and the project keeps its last saved values.
+Rumah Selangorku / KMM publish no completion date, and PR1MA mentions one only
+in free-text project notes, which are not read.
+
+Apply migration `006_project_expected_completion.sql` with `just db-migrate`, then
+refresh with `just collect`. The project detail view shows the date.
+
 ## Collector foundation
 
 `src/collectors/` keeps public fetching, source-specific parsing, normalization,
@@ -132,6 +211,12 @@ from the same `src/` script root used by the Functions host.
   limits. A missing robots file (404) permits public fetching; an inaccessible
   policy, forbidden page, or rate-limit response stops that source. Redirects
   stop collection until the canonical URL and policy are verified.
+  Since 2026-10-16 the Residensi Wilayah and Residensi Madani servers send their
+  certificate without DigiCert's intermediate, so only those two sites also trust
+  the stored public copy in `digicert_global_g2_tls_rsa_sha256_2020_ca1.pem`
+  (valid until 2031-03-29). Certificates are still fully verified. If the sites'
+  `*.jwp.gov.my` certificate is renewed (it expires 2027-03-03) under a different
+  intermediate and still sent incomplete, add that intermediate instead.
 - `normalization.py`: reuse `ProjectObservation`, clean layout whitespace, keep
   missing values unknown, convert check times to UTC, and match SQL precision
   for prices and coordinates. Verified explicit status is preserved; otherwise
@@ -265,17 +350,25 @@ in Malaysian time so users can assess the age of the observation.
 The housing guide compares all included schemes using dated official eligibility
 and application sources, with direct links to each official registration portal.
 It identifies rules that vary by project instead of guessing one universal limit.
-See [scheme guide source notes](docs/sources/scheme_guide.md). The existing
-OpenStreetMap area overview follows the state filter and does not plot project
-markers. Matching projects remain in the same filtered list in either view;
-projects with official coordinates link to their location on OpenStreetMap,
-and others indicate that their map location is unavailable. The map provider
-for a combined project-marker map remains undecided.
+See [scheme guide source notes](docs/sources/scheme_guide.md). The map view
+plots one pin per matching project with official coordinates and fits the map
+to those pins; selecting a pin opens the project details. It uses free
+[OpenFreeMap](https://openfreemap.org) tiles (no API key or view limit, no
+uptime guarantee) through MapLibre GL JS, which loads only when the map view
+opens. Matching projects remain in the same filtered list in either view, so
+projects without coordinates stay listed.
+Project details with official coordinates embed a Google map of that location
+(the keyless embed the official portals use; no API key), and others indicate
+that their map location is unavailable. The embedded map is a non-clickable
+preview: its own "Open in Maps" button opens a blank, unnamed place for bare
+coordinates. An "Open in Google Maps" link uses Google's documented Maps URL
+(`/maps/search/?api=1&query=lat,lng`) instead.
 
 `just frontend-check` checks TypeScript, builds into `frontend/dist/`, and tests
 search/filter behavior and missing prices. `just check` also includes these checks.
-Rumah Watch uses one system font and CSS illustrations. The map loads from
-OpenStreetMap and requires an internet connection.
+Rumah Watch uses one system font and CSS illustrations. The map view loads
+OpenFreeMap tiles and project details embed Google Maps; both need an internet
+connection.
 
 ## CI and releases
 

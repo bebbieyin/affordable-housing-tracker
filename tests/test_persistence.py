@@ -111,6 +111,10 @@ def test_migrations_are_repeatable(database: Connection) -> None:
     assert fetch_rows(database, "SELECT name FROM dbo.schema_migrations") == [
         ("001_observations.sql",),
         ("002_project_image.sql",),
+        ("003_project_developer.sql",),
+        ("004_project_tenure.sql",),
+        ("005_project_size_units.sql",),
+        ("006_project_expected_completion.sql",),
     ]
     assert len(fetch_rows(database, "SELECT name FROM sys.tables")) == 4  # noqa: PLR2004
 
@@ -820,3 +824,92 @@ def test_combined_refresh_rechecks_partial_and_failed_sources(
 def test_source_health_before_initial_collection(database: Connection) -> None:
     """An uncollected database has no invented successful source outcomes."""
     assert list_source_health(database) == []
+
+
+def test_developer_is_stored_returned_and_changes_preserve_history(
+    database: Connection,
+) -> None:
+    """Developer facts survive SQL and API reads without duplicate history."""
+    save_run(database, [observation()])
+    later = CHECKED_AT + timedelta(days=1)
+    updated = observation(
+        observed_at=later, developer_name="Official Developer Sdn Bhd"
+    )
+    save_run(database, [updated])
+    save_run(database, [updated])
+    projects = list_projects(database)
+    assert projects[0]["developer_name"] == "Official Developer Sdn Bhd"
+    project_id = projects[0]["project_id"]
+    assert (
+        get_project(database, project_id)["developer_name"]
+        == "Official Developer Sdn Bhd"
+    )
+    history = get_project_history(database, project_id)
+    assert len(history) == 1
+    assert history[0]["previous_values"]["developer_name"] is None
+    assert (
+        history[0]["current_values"]["developer_name"] == "Official Developer Sdn Bhd"
+    )
+
+
+def test_tenure_is_stored_returned_and_changes_preserve_history(
+    database: Connection,
+) -> None:
+    """Tenure stays null until stated, and only the two official values are stored."""
+    save_run(database, [observation()])
+    assert list_projects(database)[0]["tenure"] is None
+    later = CHECKED_AT + timedelta(days=1)
+    updated = observation(observed_at=later, tenure="leasehold")
+    save_run(database, [updated])
+    save_run(database, [updated])
+    projects = list_projects(database)
+    assert projects[0]["tenure"] == "leasehold"
+    project_id = projects[0]["project_id"]
+    assert get_project(database, project_id)["tenure"] == "leasehold"
+    history = get_project_history(database, project_id)
+    assert len(history) == 1
+    assert history[0]["previous_values"]["tenure"] is None
+    assert history[0]["current_values"]["tenure"] == "leasehold"
+    with pytest.raises(Error, match="CHECK"):
+        save_run(database, [observation(tenure="unknown")])
+
+
+def test_sizes_and_unit_counts_are_stored_and_changes_preserve_history(
+    database: Connection,
+) -> None:
+    """Whole-number sizes and unit counts round-trip; missing counts stay null."""
+    counts = {"size_min_sqft": 850, "size_max_sqft": 900, "units_total": 50}
+    save_run(database, [observation(**counts, units_available=49)])
+    project = list_projects(database)[0]
+    assert {name: project[name] for name in counts} == counts
+    assert project["units_available"] == 49  # noqa: PLR2004
+    later = CHECKED_AT + timedelta(days=1)
+    save_run(database, [observation(observed_at=later, **counts)])
+    project = get_project(database, project["project_id"])
+    assert project["units_available"] is None
+    history = get_project_history(database, project["project_id"])
+    assert len(history) == 1
+    assert history[0]["previous_values"]["units_available"] == 49  # noqa: PLR2004
+    assert history[0]["current_values"]["units_available"] is None
+
+
+def test_expected_completion_is_stored_and_changes_preserve_history(
+    database: Connection,
+) -> None:
+    """The completion date round-trips as a date; a revised date keeps history."""
+    save_run(database, [observation()])
+    project = list_projects(database)[0]
+    assert project["expected_completion"] is None
+    save_run(database, [observation(expected_completion=date(2029, 12, 31))])
+    later = CHECKED_AT + timedelta(days=1)
+    save_run(
+        database,
+        [observation(observed_at=later, expected_completion=date(2030, 6, 30))],
+    )
+    project = get_project(database, project["project_id"])
+    assert project["expected_completion"] == "2030-06-30"
+    history = get_project_history(database, project["project_id"])
+    assert [entry["current_values"]["expected_completion"] for entry in history] == [
+        "2029-12-31",
+        "2030-06-30",
+    ]

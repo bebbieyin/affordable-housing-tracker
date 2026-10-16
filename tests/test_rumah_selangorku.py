@@ -132,14 +132,22 @@ def test_catalogue_card_image_is_kept_and_missing_image_stays_unknown() -> None:
     assert parse_project(fixture("rsk_unknown"), RSK_URL, CHECKED_AT).image_url is None
 
 
-def test_swapped_coordinates_remain_unknown() -> None:
-    """A latitude above 90 means the portal swapped the pair; do not guess."""
+@pytest.mark.parametrize(
+    ("pair", "expected"),
+    [
+        ("101.52836,2.84859", (Decimal("2.84859"), Decimal("101.52836"))),
+        ("101.52836,101.52836", (None, None)),
+    ],
+)
+def test_longitude_first_coordinates_are_put_back_in_order(
+    pair: str, expected: tuple[Decimal | None, Decimal | None]
+) -> None:
+    """A first value above 90 cannot be a latitude, so the pair is swapped back."""
     html = fixture("kmm_open").replace(
-        "q=2.8942760249777715,101.69852329182763", "q=101.52836,2.84859"
+        "q=2.8942760249777715,101.69852329182763", f"q={pair}"
     )
     project = parse_project(html, KMM_URL, CHECKED_AT)
-    assert project.latitude is None
-    assert project.longitude is None
+    assert (project.latitude, project.longitude) == expected
 
 
 def test_degrees_minutes_seconds_coordinates_remain_unknown() -> None:

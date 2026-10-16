@@ -39,7 +39,7 @@ housing applications or determine official eligibility.
   and permitted HTML extraction; use browser automation only when necessary and
   permitted. Keep source-specific scrapers modular and independent of HTTP API
   handlers, sharing normalized data and persistence.
-- **Notifications:** Telegram Bot API in Phase 2. Alert on confirmed openings and
+- **Notifications:** Telegram Bot API. Alert on confirmed openings and
   meaningful changes to open listings, such as price or application deadlines;
   do not alert on cosmetic page changes.
 - **Repository and deployment:** Git + GitHub monorepo with GitHub Actions CI/CD.
@@ -58,12 +58,9 @@ housing applications or determine official eligibility.
   `first_seen`, `last_seen`, and source URLs; advance `last_seen` only when a
   project is successfully observed. Log scraper runs, failures, and code versions.
 
-## Delivery phases
+## Delivery scope
 
-### Phase 1 — Discovery web app
-
-Phase 1 is the initial development priority. Do not implement Phase 2 until
-requested.
+### Discovery web app
 
 - Scrape the included official portals and show projects confirmed as open for
   application, grouped or filterable by housing scheme.
@@ -79,9 +76,11 @@ requested.
   show when the guidance was last verified; do not hardcode unverified rules.
 - Make the app usable on mobile, with clear loading, empty, and error states.
 
-### Phase 2 — Monitoring and Telegram alerts
+### Monitoring and Telegram alerts
 
-- Reuse Phase 1 collectors and normalized project data for monitoring.
+- Keep subscriber-facing project alerts separate from operator alerts about
+  partial or failed collector runs. A delivery failure must not stop collection.
+- Reuse the discovery collectors and normalized project data for monitoring.
 - Run the scraper daily at **09:00 Asia/Kuala_Lumpur (UTC+08:00)**. Configure the
   Azure Functions timer in UTC with NCRONTAB `0 0 1 * * *` (01:00 UTC).
   Do not set `TZ` or `WEBSITE_TIME_ZONE` on Linux Flex Consumption.
@@ -127,25 +126,36 @@ requested.
 - Do not introduce paid services without approval. Keep secrets in environment
   configuration; never commit or log credentials, Telegram tokens, or private
   subscriber information.
+- When a branch or request includes a ClickUp task ID, read that task's
+  description, acceptance criteria, and dependencies before changing code. Use
+  it to clarify scope, but verify implementation details against the repository.
 - Keep detailed setup and usage in `README.md`. Keep this file focused on durable
   instructions, rather than task plans or full architecture documentation.
 
 ## Development and verification
 
-The repository contains a React prototype, a Python Functions health endpoint,
-and Terraform infrastructure configuration. The map provider for project
-markers remains undecided. Keep setup commands in `README.md` and
-`justfile` current as frontend and Azure Functions tooling are added.
+The repository contains the React discovery dashboard and scheme guide, stored-
+data listing/detail/filter/history APIs, Azure SQL migrations, all four portal
+collectors, the combined collector runner and source-health API, and Terraform
+infrastructure. The map view pins matching projects with official coordinates
+on free OpenFreeMap tiles (MapLibre GL JS). Azure publishing, scheduled
+collection, and the complete subscriber notification flow remain unfinished
+until implemented and verified. Keep setup commands in `README.md` and
+`justfile` current.
 
 - Setup: `just setup`.
-- Quality checks: `just check` (Ruff lint/format checks, Bandit, and Pytest).
+- Quality checks: `just check` (Ruff lint/format checks, Bandit, Pytest, frontend
+  type checking/build, and frontend tests).
+- SQL integration tests: `just test-sql` with `SQL_TEST_CONNECTION_STRING`
+  pointing to the dedicated `housing_test` database.
+- Manual collection: `just collect`; schema migrations: `just db-migrate`.
 - Infrastructure checks: `just infra-check` (Terraform format/validation, mocked
   architecture plan, and Checkov; no Azure deployment).
 - Targeted tests: `uv run --frozen --group test pytest <test-path>`.
 - Add meaningful tests for changed behavior. Use saved portal fixtures for parser
   tests rather than depending on live websites in the normal test suite.
 - For relevant changes, verify status interpretation, area filters, map/list
-  consistency, and Phase 2 change detection and duplicate-alert prevention.
+  consistency, change detection, and duplicate-alert prevention.
 - Follow the conventional commit and branch guidance in `README.md` when creating
   commits or branches. Do not invent a ClickUp task ID.
 - Merge pull requests using rebase and merge (`gh pr merge --rebase`).

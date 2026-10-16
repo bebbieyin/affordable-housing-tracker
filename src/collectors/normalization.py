@@ -1,5 +1,6 @@
 """Normalize source-backed values without filling gaps with inferred project data."""
 
+import re
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -9,7 +10,12 @@ from zoneinfo import ZoneInfo
 from persistence import ProjectObservation
 
 ApplicationStatus = Literal["open", "closed", "upcoming", "unknown"]
+Tenure = Literal["freehold", "leasehold"]
 MALAYSIA_TIME = ZoneInfo("Asia/Kuala_Lumpur")
+# ASCII word boundaries: some portal text runs mojibake straight into the word.
+# "Pajakan" alone is not evidence; Selangor's freehold projects use that label too.
+FREEHOLD = re.compile(r"\b(?:freehold|pegangan bebas)\b", re.ASCII)
+LEASEHOLD = re.compile(r"\bleasehold\b", re.ASCII)
 
 
 def resolve_status(
@@ -41,6 +47,18 @@ def optional_text(value: str | None) -> str | None:
     return " ".join(value.split()) or None
 
 
+def explicit_tenure(text: str | None) -> Tenure | None:
+    """Read one stated tenure; absent or conflicting statements remain unknown."""
+    if text is None:
+        return None
+    words = " ".join(text.lower().split())
+    freehold = FREEHOLD.search(words) is not None
+    leasehold = LEASEHOLD.search(words) is not None
+    if freehold == leasehold:
+        return None
+    return "freehold" if freehold else "leasehold"
+
+
 def normalize_observation(observation: ProjectObservation) -> ProjectObservation:
     """Prepare a successful observation for UTC and SQL numeric precision."""
     name = " ".join(observation.name.split())
@@ -66,6 +84,7 @@ def normalize_observation(observation: ProjectObservation) -> ProjectObservation
             if observation.application_url is not None
             else None
         ),
+        developer_name=optional_text(observation.developer_name),
         state=optional_text(observation.state),
         district=optional_text(observation.district),
         locality=optional_text(observation.locality),
