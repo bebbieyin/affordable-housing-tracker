@@ -1,12 +1,14 @@
 """Backend SQL connections and version-controlled schema migrations."""
 
 import hashlib
+import logging
 import os
 from pathlib import Path
 
 from mssql_python import Connection, connect
 
 MIGRATIONS = Path(__file__).with_name("migrations")
+logger = logging.getLogger(__name__)
 
 
 def connect_database() -> Connection:
@@ -20,7 +22,10 @@ def connect_database() -> Connection:
             "Authentication=ActiveDirectoryMSI;"
             f"UID={os.environ['AZURE_CLIENT_ID']};"
         )
-    return connect(connection_string)
+    logger.info("Opening SQL connection")
+    connection = connect(connection_string, timeout=15)
+    logger.info("SQL connection established")
+    return connection
 
 
 def apply_migrations(connection: Connection) -> None:
