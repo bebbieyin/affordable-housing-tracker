@@ -1,3 +1,10 @@
+## [1.12.3](https://github.com/bebbieyin/affordable-housing-tracker/compare/v1.12.2...v1.12.3) (2026-10-16)
+
+
+### Bug Fixes
+
+* bound SQL login attempts and log connection progress ([d670a38](https://github.com/bebbieyin/affordable-housing-tracker/commit/d670a38a60877b11b03a3d7b5bc4bc99128e11ae))
+
 ## [1.12.2](https://github.com/bebbieyin/affordable-housing-tracker/compare/v1.12.1...v1.12.2) (2026-10-16)
 
 
