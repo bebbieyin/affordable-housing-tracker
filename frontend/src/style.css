@@ -775,6 +775,26 @@ footer > span {
 .guide-details li + li {
   margin-top: 7px;
 }
+.guide-income-table {
+  overflow-x: auto;
+  margin: 24px 0;
+}
+.guide-income-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.guide-income-table caption {
+  text-align: left;
+  line-height: 1.6;
+  margin-bottom: 12px;
+}
+.guide-income-table th,
+.guide-income-table td {
+  padding: 12px;
+  text-align: left;
+  border-bottom: 1px solid #e3e8df;
+}
 .guide-note {
   margin: 24px 0 0;
   padding: 13px 15px;
