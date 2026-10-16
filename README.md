@@ -541,7 +541,8 @@ The configuration includes:
   30-day retention and a 0.1 GB/day ingestion cap.
 - Azure Storage state with Entra authentication, versioning, soft deletion,
   and GitHub federation limited to this repository's main branch and
-  `production` environment. Public state access requires authenticated RBAC;
+  `production` environment. Trust subjects include GitHub's immutable owner and
+  repository IDs. Public state access requires authenticated RBAC;
   anonymous and Shared Key access are disabled.
 
 Intentional Checkov exceptions are documented next to the affected resources:
