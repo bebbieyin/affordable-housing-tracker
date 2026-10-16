@@ -87,8 +87,8 @@ resource "azurerm_user_assigned_identity" "github" {
 
 resource "azurerm_federated_identity_credential" "github" {
   for_each = {
-    main       = "repo:bebbieyin/affordable-housing-tracker:ref:refs/heads/main"
-    production = "repo:bebbieyin/affordable-housing-tracker:environment:production"
+    main       = "repo:bebbieyin@66977786/affordable-housing-tracker@1407326145:ref:refs/heads/main"
+    production = "repo:bebbieyin@66977786/affordable-housing-tracker@1407326145:environment:production"
   }
   name      = "github-${each.key}"
   parent_id = azurerm_user_assigned_identity.github.id
