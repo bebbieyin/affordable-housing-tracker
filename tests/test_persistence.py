@@ -1001,7 +1001,7 @@ def test_delivery_failures_retry_without_resending_success(
         "SELECT attempts, last_error, telegram_message_id "
         "FROM dbo.project_notifications "
         "WHERE delivered_at IS NOT NULL",
-    ) == [(2, None, 123)]
+    ) == [(2, "ConnectionError", 123)]
 
 
 def test_delivery_without_configuration_keeps_pending_event(
