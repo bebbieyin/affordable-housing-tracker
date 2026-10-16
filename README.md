@@ -833,6 +833,7 @@ Both manual combined collection and the daily timer attempt pending deliveries
 after collecting all sources. Delivery failures are stored as safe error types
 and retried on the next refresh, without undoing collection. Successful messages
 record their Telegram message ID and delivery time and are not sent again.
+The last delivery error remains recorded even after a successful retry.
 Concurrent workers lock each delivery row. A process failure after Telegram
 accepts a message but before SQL records success can still cause a duplicate;
 Telegram's `sendMessage` has no idempotency key.

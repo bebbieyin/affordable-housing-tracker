@@ -135,7 +135,7 @@ def deliver_project_alert(
                     error = type(exception).__name__
                 cursor.execute(
                     "UPDATE dbo.project_notifications SET attempts = attempts + 1, "
-                    "last_error = ?, telegram_message_id = ?, "
+                    "last_error = COALESCE(?, last_error), telegram_message_id = ?, "
                     "delivered_at = CASE WHEN ? IS NULL THEN SYSUTCDATETIME() END "
                     "WHERE notification_id = ?",
                     (error, message_id, error, notification_id),
