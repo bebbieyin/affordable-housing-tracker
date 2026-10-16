@@ -1,3 +1,11 @@
+## [1.12.1](https://github.com/bebbieyin/affordable-housing-tracker/compare/v1.12.0...v1.12.1) (2026-10-16)
+
+
+### Bug Fixes
+
+* match GitHub immutable identity subjects ([56a9aff](https://github.com/bebbieyin/affordable-housing-tracker/commit/56a9aff2cb1fe994d4d0ae3f557e22e2f794ea9a))
+* retry scheduled collection after SQL cold starts ([b5a0a76](https://github.com/bebbieyin/affordable-housing-tracker/commit/b5a0a763f2a75a6a72c647f3e762adeb0f30c2f7))
+
 # [1.12.0](https://github.com/bebbieyin/affordable-housing-tracker/compare/v1.11.0...v1.12.0) (2026-10-16)
 
 
