@@ -650,9 +650,9 @@ destruction protection. Do not remove it as part of routine rollback.
 ### GitHub infrastructure deployment
 
 Create the GitHub environment `production`, restrict it to `main`, and configure
-required reviewers before enabling deployment. If the repository's GitHub plan
-does not support environment approvals, keep the apply workflow disabled until
-a suitable approval mechanism is agreed. Add these **repository variables**
+required reviewers before enabling deployment. This repository's GitHub plan does not support required environment reviewers.
+Production uses manual dispatch, confirmation of the full commit SHA, and a
+separately reviewed saved Terraform plan as the approval mechanism. Add these **repository variables**
 (IDs and names, not passwords):
 
 | Variable | Value |
@@ -705,9 +705,9 @@ approved `main` commit SHA. The backend package records `deployed_commit.txt`,
 the frontend and records both endpoints and the SHA in its summary.
 
 This repository's current GitHub plan rejects required environment reviewers.
-The infrastructure workflow is disabled pending agreement on an alternative.
-A manual workflow dispatch with explicit full-SHA confirmation is prepared as
-that alternative; do not enable production deployment until it is agreed.
+The approved rollout uses manual workflow dispatch with explicit full-SHA
+confirmation instead. Infrastructure apply downloads a separately reviewed
+saved plan; merging code never triggers production deployment automatically.
 
 For application rollback, revert the application change on `main`, rerun checks,
 and dispatch the deployment for the resulting commit. This keeps deployed code
