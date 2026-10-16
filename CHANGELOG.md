@@ -1,3 +1,10 @@
+## [1.12.2](https://github.com/bebbieyin/affordable-housing-tracker/compare/v1.12.1...v1.12.2) (2026-10-16)
+
+
+### Bug Fixes
+
+* wait for the approved backend revision after deployment ([e2f8685](https://github.com/bebbieyin/affordable-housing-tracker/commit/e2f86854734d8c023b820bfcb27eb79a1d9e7cb1))
+
 ## [1.12.1](https://github.com/bebbieyin/affordable-housing-tracker/compare/v1.12.0...v1.12.1) (2026-10-16)
 
 
