@@ -72,6 +72,12 @@ def test_daily_collection_schedule() -> None:
     assert trigger["schedule"] == "0 0 1 * * *"
     assert trigger["runOnStartup"] is False
     assert trigger["useMonitor"] is True
+    assert function.get_settings_dict("retry_policy") == {
+        "setting_name": "retry_policy",
+        "strategy": "fixed_delay",
+        "max_retry_count": "3",
+        "delay_interval": "00:00:30",
+    }
 
 
 @pytest.mark.parametrize("failure", [None, RuntimeError("SQL unavailable")])
