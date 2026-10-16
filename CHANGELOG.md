@@ -1,3 +1,19 @@
+# [1.12.0](https://github.com/bebbieyin/affordable-housing-tracker/compare/v1.11.0...v1.12.0) (2026-10-16)
+
+
+### Bug Fixes
+
+* apply only the reviewed Terraform plan ([1e09bea](https://github.com/bebbieyin/affordable-housing-tracker/commit/1e09bea0cf4585f0b5f9594319bcd31e1fd41104))
+* retain delivery failure evidence after retry ([c63826d](https://github.com/bebbieyin/affordable-housing-tracker/commit/c63826d23666415c79d4914f243f09ce834ecf60))
+* use separate subscriber bot configuration ([fefa924](https://github.com/bebbieyin/affordable-housing-tracker/commit/fefa924f97b828d4445d08bfb1483f27529515bb))
+
+
+### Features
+
+* CU-z8tj1hfjd7 - automate collection and prepare production rollout ([1522c55](https://github.com/bebbieyin/affordable-housing-tracker/commit/1522c55089cb3e941004e38f31131812a510eead))
+* CU-z8tj1hgjum - improve housing guide ([ed8e6bb](https://github.com/bebbieyin/affordable-housing-tracker/commit/ed8e6bb7761c97e20264103ac4d8706c3b4f0273))
+* CU-z8tj1hgjum - improve scraper to add project details ([8fc7b9a](https://github.com/bebbieyin/affordable-housing-tracker/commit/8fc7b9a651ed0db696cbbae7a0f1a16ee889ee4d))
+
 # [1.11.0](https://github.com/bebbieyin/affordable-housing-tracker/compare/v1.10.0...v1.11.0) (2026-10-13)
 
 
