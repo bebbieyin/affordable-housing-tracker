@@ -323,11 +323,30 @@ subscriptions are not implemented.
 - After that, alerts are queued for newly confirmed-open projects, changes to
   open, and price or application-date changes to open projects. Names, images,
   developer details and unit counts do not trigger alerts.
-- Each alert includes the project name, scheme, area and official link.
+- Pending subscriber alerts are split into **New Projects** and **Open Project
+  Updates**, with at most one message per category per Malaysia calendar day.
+  Both messages include a Malaysia date and time. Opening alerts use the label
+  "New Project"; the official status must still be confirmed open. Each project
+  keeps its name, scheme, area and official link. Empty categories send nothing.
+  After a successful digest, same-day alerts in that category wait until the
+  next day. Each category records delivery independently, so a retry of a failed
+  category cannot resend the successful one. Included events share their
+  category's Telegram message ID.
 - Delivery runs after every collection. Failures are retried next run and never
-  undo collection. Delivered messages are not resent.
-- The logs bot reports every source run (including success) and every subscriber
-  delivery attempt. Logs-bot failures do not stop collection or delivery.
+  undo collection. Delivered messages are not resent. A failed digest keeps all
+  its events pending for retry.
+- The daily collection sends one developer summary after collection and delivery:
+  source results and error counts, project-alert delivery totals, and failed
+  notification IDs. Source names and notification IDs are bold; the timestamp
+  uses Malaysia time. It does not copy individual project messages into the logs.
+  Manual full collections also send one summary per run; standalone source
+  commands still report their individual source result. Logs-bot failures do not
+  stop collection or delivery. Telegram summaries are capped at 4,096 characters;
+  full errors and delivery results remain in SQL.
+- Developer delivery totals count project alerts inside the subscriber digest,
+  rather than the number of Telegram messages.
+- Known limit: a subscriber digest exceeding Telegram's 4,096-character limit is
+  rejected and remains pending; it is not truncated or split into extra messages.
 - Known gap: a crash after Telegram accepts a message but before SQL records it
   can cause one duplicate, because `sendMessage` has no idempotency key.
 

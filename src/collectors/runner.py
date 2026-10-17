@@ -9,7 +9,7 @@ from mssql_python import Connection
 
 from collectors.normalization import normalize_observation
 from persistence import ProjectObservation, persist_collection
-from telegram_alerts import send_collection_alert
+from telegram_alerts import RunReport, send_collection_alert
 
 
 @dataclass(frozen=True)
@@ -24,6 +24,7 @@ def run_collections(
     connection: Connection,
     collectors: Sequence[tuple[str, Callable[[], CollectionResult]]],
     commit_sha: str,
+    report: RunReport | None = None,
 ) -> dict[str, str]:
     """Run ordinary source functions independently and return their stored run IDs."""
     run_ids = {}
@@ -54,5 +55,5 @@ def run_collections(
             commit_sha=commit_sha,
             error="\n".join(errors) or None,
         )
-        send_collection_alert(source, status, errors)
+        send_collection_alert(source, status, errors, report=report)
     return run_ids

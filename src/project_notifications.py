@@ -2,11 +2,13 @@
 
 import os
 from collections.abc import Mapping
+from datetime import UTC, datetime
+from zoneinfo import ZoneInfo
 
 import requests
 from mssql_python import Connection, Cursor
 
-from telegram_alerts import send_message, send_subscriber_delivery_alert
+from telegram_alerts import RunReport, send_message, send_subscriber_delivery_alert
 
 MEANINGFUL_FIELDS = {
     "price_min": "Minimum price (RM)",
@@ -21,6 +23,7 @@ SCHEME_NAMES = {
     "pr1ma": "PR1MA",
     "residensi_madani": "Residensi Madani",
 }
+DAILY_HEADINGS = {"opening": "🏡 New Projects", "update": "🔔 Open Project Updates"}
 
 
 def project_alert_message(
@@ -49,7 +52,7 @@ def project_alert_message(
     )
     scheme = str(current["scheme"])
     lines = [
-        "🏡 Applications open" if opening else "🔔 Open project updated",
+        "🏡 New Project" if opening else "🔔 Open project updated",
         "",
         str(current["name"]),
         f"🏷️ Scheme: {SCHEME_NAMES.get(scheme, scheme)}",
@@ -88,49 +91,74 @@ def queue_project_alert(
     """Create the event inside the same transaction as its project observation."""
     message = project_alert_message(previous, current)
     if message is not None:
+        alert_type = (
+            "opening"
+            if previous is None or previous["application_status"] != "open"
+            else "update"
+        )
         cursor.execute(
-            "INSERT dbo.project_notifications (project_id, run_id, message) "
-            "VALUES (?, ?, ?)",
-            (project_id, run_id, message),
+            "INSERT dbo.project_notifications "
+            "(project_id, run_id, message, alert_type) "
+            "VALUES (?, ?, ?, ?)",
+            (project_id, run_id, message, alert_type),
         )
 
 
-def deliver_project_alerts(connection: Connection) -> None:
-    """Retry pending events, recording safe failures without stopping collection."""
+def deliver_project_alerts(
+    connection: Connection, report: RunReport | None = None
+) -> None:
+    """Send at most one opening digest and one update digest per Malaysia day."""
     token = os.environ.get("TELEGRAM_SUBSCRIBER_BOT_TOKEN")
     chat_id = os.environ.get("TELEGRAM_SUBSCRIBER_CHAT_ID")
     if not token or not chat_id:
         return
-    # Take a snapshot: each pending event is attempted at most once per refresh.
-    with connection.cursor() as cursor:
-        cursor.execute(
-            "SELECT notification_id FROM dbo.project_notifications "
-            "WHERE delivered_at IS NULL ORDER BY notification_id"
-        )
-        pending = [row[0] for row in cursor.fetchall()]
-    connection.commit()
-    for notification_id in pending:
-        deliver_project_alert(connection, notification_id, token, chat_id)
+    for alert_type in DAILY_HEADINGS:
+        deliver_daily_digest(connection, alert_type, token, chat_id, report)
 
 
-def deliver_project_alert(
-    connection: Connection, notification_id: int, token: str, chat_id: str
+def deliver_daily_digest(
+    connection: Connection,
+    alert_type: str,
+    token: str,
+    chat_id: str,
+    report: RunReport | None,
 ) -> None:
-    """Lock one delivery so concurrent collectors cannot send the same pending row."""
+    """Record each category independently so a retry cannot resend the other."""
+    timestamp = datetime.now(UTC).astimezone(ZoneInfo("Asia/Kuala_Lumpur"))
+    day_start = (
+        timestamp.replace(hour=0, minute=0, second=0, microsecond=0)
+        .astimezone(UTC)
+        .replace(tzinfo=None)
+    )
+    pending = []
     try:
         with connection.cursor() as cursor:
+            # Hold the daily check and pending rows until delivery is recorded.
             cursor.execute(
-                "SELECT message FROM dbo.project_notifications "
+                "SELECT TOP (1) notification_id FROM dbo.project_notifications "
                 "WITH (UPDLOCK, HOLDLOCK) "
-                "WHERE notification_id = ? AND delivered_at IS NULL",
-                (notification_id,),
+                "WHERE delivered_at >= ? AND alert_type = ?",
+                (day_start, alert_type),
             )
-            row = cursor.fetchone()
-            if row is not None:
+            if cursor.fetchone() is None:
+                cursor.execute(
+                    "SELECT notification_id, message FROM dbo.project_notifications "
+                    "WITH (UPDLOCK, HOLDLOCK) "
+                    "WHERE delivered_at IS NULL AND alert_type = ? "
+                    "ORDER BY notification_id",
+                    (alert_type,),
+                )
+                pending = cursor.fetchall()
+            if pending:
+                message = (
+                    f"🕒 Time: {timestamp:%Y-%m-%d %H:%M:%S} MYT (UTC+08:00)\n"
+                    f"{DAILY_HEADINGS[alert_type]}\n\n"
+                    + "\n\n──────────\n\n".join(row[1] for row in pending)
+                )
                 error = None
                 message_id = None
                 try:
-                    result = send_message(token, chat_id, row[0]).json()
+                    result = send_message(token, chat_id, message).json()
                     if result.get("ok"):
                         message_id = result["result"]["message_id"]
                     else:
@@ -138,16 +166,20 @@ def deliver_project_alert(
                 except requests.RequestException as exception:
                     # Exception URLs contain the bot token; store only the type.
                     error = type(exception).__name__
-                cursor.execute(
-                    "UPDATE dbo.project_notifications SET attempts = attempts + 1, "
-                    "last_error = COALESCE(?, last_error), telegram_message_id = ?, "
-                    "delivered_at = CASE WHEN ? IS NULL THEN SYSUTCDATETIME() END "
-                    "WHERE notification_id = ?",
-                    (error, message_id, error, notification_id),
-                )
+                for notification_id, _ in pending:
+                    cursor.execute(
+                        "UPDATE dbo.project_notifications SET attempts = attempts + 1, "
+                        "last_error = COALESCE(?, last_error), "
+                        "telegram_message_id = ?, "
+                        "delivered_at = CASE WHEN ? IS NULL THEN SYSUTCDATETIME() END "
+                        "WHERE notification_id = ?",
+                        (error, message_id, error, notification_id),
+                    )
         connection.commit()
     except Exception:
         connection.rollback()
         raise
-    if row is not None:
-        send_subscriber_delivery_alert(notification_id, row[0], error)
+    for notification_id, project_message in pending:
+        send_subscriber_delivery_alert(
+            notification_id, project_message, error, report=report
+        )

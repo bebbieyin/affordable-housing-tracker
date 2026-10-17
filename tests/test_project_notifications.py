@@ -34,7 +34,7 @@ def test_confirmed_opening_has_official_details(previous_status: str | None) -> 
     message = project_alert_message(previous, asdict(PROJECT))
     assert message is not None
     for expected in (
-        "Applications open",
+        "New Project",
         "Official Project",
         "Rumah Selangorku",
         "Petaling",
@@ -57,7 +57,7 @@ def test_opening_message_layout(monkeypatch: pytest.MonkeyPatch) -> None:
     """Opening alerts separate the headline, project details and application link."""
     monkeypatch.setenv("FRONTEND_URL", "https://housing.example")
     assert project_alert_message(None, asdict(PROJECT)) == (
-        "🏡 Applications open\n\n"
+        "🏡 New Project\n\n"
         "Official Project\n"
         "🏷️ Scheme: Rumah Selangorku\n"
         "📍 Area: Petaling, Selangor\n\n"
@@ -137,7 +137,10 @@ def test_delivery_reports_result_after_commit(
     """Record delivery before reporting its result to the logs bot."""
     connection = MagicMock()
     cursor = connection.cursor.return_value.__enter__.return_value
-    cursor.fetchone.return_value = ("Applications open\nProject",)
+    cursor.fetchone.side_effect = [None, (9,)]
+    cursor.fetchall.return_value = [(7, "Applications open\nProject")]
+    monkeypatch.setenv("TELEGRAM_SUBSCRIBER_BOT_TOKEN", "token")
+    monkeypatch.setenv("TELEGRAM_SUBSCRIBER_CHAT_ID", "chat")
     sender = Mock(return_value=Mock())
     sender.return_value.json.return_value = {
         "ok": outcome == "success",
@@ -152,16 +155,18 @@ def test_delivery_reports_result_after_commit(
     monkeypatch.setattr(project_notifications, "send_message", sender)
     monkeypatch.setattr(project_notifications, "send_subscriber_delivery_alert", report)
 
-    project_notifications.deliver_project_alert(connection, 7, "token", "chat")
+    project_notifications.deliver_project_alerts(connection)
 
     expected_error = {
         "success": None,
         "rejected": "Telegram rejected message",
         "connection_error": "ConnectionError",
     }[outcome]
-    report.assert_called_once_with(7, "Applications open\nProject", expected_error)
-    assert [call[0] for call in calls.mock_calls] == ["commit", "report"]
-    assert cursor.execute.call_args.args[1][0] == expected_error
+    report.assert_called_once_with(
+        7, "Applications open\nProject", expected_error, report=None
+    )
+    assert [call[0] for call in calls.mock_calls] == ["commit", "report", "commit"]
+    assert cursor.execute.call_args_list[2].args[1][0] == expected_error
 
 
 def test_already_delivered_event_sends_no_delivery_report(
@@ -170,13 +175,103 @@ def test_already_delivered_event_sends_no_delivery_report(
     """Skipped events do not create misleading logs about another delivery."""
     connection = MagicMock()
     cursor = connection.cursor.return_value.__enter__.return_value
-    cursor.fetchone.return_value = None
+    cursor.fetchone.return_value = (7,)
+    monkeypatch.setenv("TELEGRAM_SUBSCRIBER_BOT_TOKEN", "token")
+    monkeypatch.setenv("TELEGRAM_SUBSCRIBER_CHAT_ID", "chat")
     report = Mock()
     sender = Mock()
     monkeypatch.setattr(project_notifications, "send_subscriber_delivery_alert", report)
     monkeypatch.setattr(project_notifications, "send_message", sender)
 
-    project_notifications.deliver_project_alert(connection, 7, "token", "chat")
+    project_notifications.deliver_project_alerts(connection)
 
     report.assert_not_called()
     sender.assert_not_called()
+    cursor.fetchall.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("checked_at", "expected_time", "expected_day_start"),
+    [
+        (
+            datetime(2026, 10, 17, 15, 59, tzinfo=UTC),
+            "2026-10-17 23:59:00",
+            datetime(2026, 10, 16, 16),  # noqa: DTZ001 - SQL stores naive UTC
+        ),
+        (
+            datetime(2026, 10, 17, 16, tzinfo=UTC),
+            "2026-10-18 00:00:00",
+            datetime(2026, 10, 17, 16),  # noqa: DTZ001 - SQL stores naive UTC
+        ),
+    ],
+)
+def test_digest_combines_projects_and_uses_malaysia_calendar_day(
+    monkeypatch: pytest.MonkeyPatch,
+    checked_at: datetime,
+    expected_time: str,
+    expected_day_start: datetime,
+) -> None:
+    """One timestamped message includes all pending project details and links."""
+    monkeypatch.setenv("TELEGRAM_SUBSCRIBER_BOT_TOKEN", "token")
+    monkeypatch.setenv("TELEGRAM_SUBSCRIBER_CHAT_ID", "chat")
+    monkeypatch.setattr(
+        project_notifications, "datetime", Mock(now=Mock(return_value=checked_at))
+    )
+    connection = MagicMock()
+    cursor = connection.cursor.return_value.__enter__.return_value
+    cursor.fetchone.side_effect = [None, (9,)]
+    messages = [
+        project_alert_message(None, asdict(PROJECT)),
+        project_alert_message(
+            None,
+            asdict(
+                replace(
+                    PROJECT,
+                    name="Second Project",
+                    application_url="https://official.example/apply/2",
+                )
+            ),
+        ),
+    ]
+    cursor.fetchall.return_value = list(enumerate(messages, start=7))
+    sender = Mock()
+    sender.return_value.json.return_value = {"ok": True, "result": {"message_id": 123}}
+    monkeypatch.setattr(project_notifications, "send_message", sender)
+    delivery_report = Mock()
+    monkeypatch.setattr(
+        project_notifications, "send_subscriber_delivery_alert", delivery_report
+    )
+
+    project_notifications.deliver_project_alerts(connection)
+
+    sender.assert_called_once()
+    assert sender.call_args.args == (
+        "token",
+        "chat",
+        f"🕒 Time: {expected_time} MYT (UTC+08:00)\n"
+        "🏡 New Projects\n\n" + "\n\n──────────\n\n".join(messages),
+    )
+    assert cursor.execute.call_args_list[0].args[1] == (expected_day_start, "opening")
+    updates = [call.args[1] for call in cursor.execute.call_args_list[2:4]]
+    assert updates == [(None, 123, None, 7), (None, 123, None, 8)]
+    assert delivery_report.call_count == 2  # noqa: PLR2004
+    assert connection.commit.call_count == 2  # noqa: PLR2004
+
+
+def test_no_pending_projects_sends_no_subscriber_message(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A quiet day sends no empty housing digest."""
+    monkeypatch.setenv("TELEGRAM_SUBSCRIBER_BOT_TOKEN", "token")
+    monkeypatch.setenv("TELEGRAM_SUBSCRIBER_CHAT_ID", "chat")
+    connection = MagicMock()
+    cursor = connection.cursor.return_value.__enter__.return_value
+    cursor.fetchone.return_value = None
+    cursor.fetchall.return_value = []
+    sender = Mock()
+    monkeypatch.setattr(project_notifications, "send_message", sender)
+
+    project_notifications.deliver_project_alerts(connection)
+
+    sender.assert_not_called()
+    assert connection.commit.call_count == 2  # noqa: PLR2004
