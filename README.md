@@ -61,15 +61,19 @@ are optional locally.
 | --- | --- |
 | `just` | List available commands |
 | `just setup` | Install dependencies |
-| `just local-run` | Start storage, API and frontend together |
+| `just local-run` | Start storage, API and frontend together; Ctrl+C stops all three |
 | `just dev ui` | Start only the frontend |
 | `just dev-api` | Start only the API |
 | `just dev-storage` | Start only local storage emulation |
 | `just collect` | Refresh listings from all four official portals |
-| `just collect-prod` | Trigger collection in production using your Azure login |
+| `just collect-prod` | Trigger production collection using your Azure login; returns without waiting for completion |
 | `just snapshot-publish` | Rebuild the dashboard snapshot from SQL without scraping |
-| `just db-migrate` | Apply database migrations |
+| `just db-migrate` | Apply database migrations using an administrator SQL connection |
 | `just check` | Run backend and frontend quality checks |
+| `just lint` | Check Python lint and formatting with Ruff |
+| `just security` | Run Bandit security checks |
+| `just test` | Run backend tests |
+| `just frontend-check` | Check frontend types, build and tests |
 | `just test-sql` | Run SQL integration tests against `housing_test` |
 | `just infra-check` | Validate Terraform and policies without deploying |
 | `just infra-plan [operator_ipv4]` | Generate a Terraform plan; optionally allow your IP for migrations |

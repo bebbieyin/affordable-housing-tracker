@@ -7,6 +7,7 @@ from unittest.mock import Mock
 import pytest
 import requests
 from bs4 import BeautifulSoup
+from mssql_python import OperationalError
 
 from collectors import __main__ as collection
 from collectors import (
@@ -29,6 +30,14 @@ def no_live_snapshot(monkeypatch: pytest.MonkeyPatch) -> Mock:
     publish = Mock()
     monkeypatch.setattr(collection, "publish_snapshot", publish)
     return publish
+
+
+@pytest.fixture(autouse=True)
+def no_run_cleanup(monkeypatch: pytest.MonkeyPatch) -> Mock:
+    """Collection parser tests use a mock connection, so skip SQL run cleanup."""
+    cleanup = Mock(return_value=0)
+    monkeypatch.setattr(collection, "prune_collection_runs", cleanup)
+    return cleanup
 
 
 def fixture(source: str, name: str) -> str:
@@ -208,3 +217,18 @@ def test_cli_closes_database_after_persistence_failure(
     with pytest.raises(RuntimeError, match="SQL"):
         collection.main()
     connection.close.assert_called_once()
+
+
+def test_failed_run_cleanup_does_not_stop_alert_delivery(
+    monkeypatch: pytest.MonkeyPatch, no_run_cleanup: Mock
+) -> None:
+    """Old run cleanup is housekeeping; a SQL failure must not block alerts."""
+    install_portals(monkeypatch)
+    monkeypatch.setattr(runner, "persist_collection", Mock(side_effect=SOURCES))
+    no_run_cleanup.side_effect = OperationalError("timeout", "private details")
+    delivery = Mock()
+    monkeypatch.setattr(collection, "deliver_project_alerts", delivery)
+    monkeypatch.setattr(collection, "send_run_report", Mock())
+
+    assert list(collection.collect_all(Mock(), COMMIT_SHA)) == SOURCES
+    delivery.assert_called_once()

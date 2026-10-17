@@ -25,7 +25,12 @@ from listings import (
     list_filters,
     search_projects,
 )
-from persistence import ProjectObservation, persist_collection, utc_timestamp
+from persistence import (
+    ProjectObservation,
+    persist_collection,
+    prune_collection_runs,
+    utc_timestamp,
+)
 from project_notifications import deliver_project_alerts
 from source_health import list_source_health
 from tests.test_collection import install_portals
@@ -288,6 +293,25 @@ def test_failed_and_partial_runs_preserve_unobserved_projects(
         COMMIT_SHA,
     )
     assert fetch_rows(database, "SELECT history_id FROM dbo.project_history") == []
+
+
+def test_pruning_keeps_recent_and_referenced_runs(database: Connection) -> None:
+    """Only unreferenced runs older than six months are deleted."""
+    first = save_run(database, [observation()])
+    changed = save_run(database, [observation(price_min=Decimal(160000))])
+    failed = save_run(database, [], status="failed")
+    latest = save_run(database, [observation(price_min=Decimal(160000))])
+
+    assert prune_collection_runs(database, CHECKED_AT + timedelta(days=150)) == 0
+    prune_collection_runs(database, CHECKED_AT + timedelta(days=200))
+    remaining = {
+        str(row[0])
+        for row in fetch_rows(database, "SELECT run_id FROM dbo.collection_runs")
+    }
+    # History refers to the changed run; the project refers to the latest run.
+    assert remaining == {changed, latest}
+    assert first not in remaining
+    assert failed not in remaining
 
 
 def test_unknown_values_and_unicode_round_trip(database: Connection) -> None:
