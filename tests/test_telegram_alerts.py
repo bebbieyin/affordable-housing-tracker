@@ -77,3 +77,35 @@ def test_operator_settings_override_legacy_settings(
         == "https://api.telegram.org/botoperator-token/sendMessage"
     )
     assert post.call_args.kwargs["json"]["chat_id"] == "operator-chat"
+
+
+def test_successful_collection_is_reported(post: Mock) -> None:
+    """Complete successful checks reach the logs chat without an empty error line."""
+    send_collection_alert("pr1ma", "success", [])
+
+    assert post.call_args.kwargs["json"]["text"] == "Collection success for pr1ma"
+
+
+@pytest.mark.parametrize("error", [None, "ConnectionError"])
+def test_subscriber_delivery_result_is_reported(post: Mock, error: str | None) -> None:
+    """Delivery reports identify the event and include its project alert."""
+    telegram_alerts.send_subscriber_delivery_alert(
+        7, "Applications open\nProject", error
+    )
+
+    status = "failed" if error else "success"
+    expected = f"Subscriber delivery {status} for notification 7"
+    if error:
+        expected += f"\nError: {error}"
+    assert post.call_args.kwargs["json"]["text"] == (
+        expected + "\nApplications open\nProject"
+    )
+
+
+def test_delivery_report_failure_does_not_raise(post: Mock) -> None:
+    """A logs-bot outage must not disrupt a subscriber delivery."""
+    post.side_effect = requests.ConnectionError("private-token")
+
+    telegram_alerts.send_subscriber_delivery_alert(
+        7, "Applications open\nProject", None
+    )

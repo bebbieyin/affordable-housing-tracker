@@ -841,6 +841,11 @@ after collecting all sources. Delivery failures are stored as safe error types
 and retried on the next refresh, without undoing collection. Successful messages
 record their Telegram message ID and delivery time and are not sent again.
 The last delivery error remains recorded even after a successful retry.
+The logs bot reports every source collection outcome, including success. It also
+reports each attempted subscriber delivery as success or failure, with the
+notification ID, project alert text, and safe error description when applicable.
+Retries produce a new delivery report; already delivered events do not. Logs-bot
+failures do not stop collection or subscriber delivery.
 Concurrent workers lock each delivery row. A process failure after Telegram
 accepts a message but before SQL records success can still cause a duplicate;
 Telegram's `sendMessage` has no idempotency key.

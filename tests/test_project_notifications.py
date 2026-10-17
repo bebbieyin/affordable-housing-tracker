@@ -3,9 +3,12 @@
 from dataclasses import asdict, replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
+from unittest.mock import MagicMock, Mock
 
 import pytest
+import requests
 
+import project_notifications
 from persistence import ProjectObservation
 from project_notifications import project_alert_message
 
@@ -92,3 +95,55 @@ def test_missing_application_link_uses_official_source() -> None:
         None, asdict(replace(PROJECT, application_url=None))
     )
     assert message.endswith(PROJECT.source_url)
+
+
+@pytest.mark.parametrize("outcome", ["success", "rejected", "connection_error"])
+def test_delivery_reports_result_after_commit(
+    monkeypatch: pytest.MonkeyPatch, outcome: str
+) -> None:
+    """Record delivery before reporting its result to the logs bot."""
+    connection = MagicMock()
+    cursor = connection.cursor.return_value.__enter__.return_value
+    cursor.fetchone.return_value = ("Applications open\nProject",)
+    sender = Mock(return_value=Mock())
+    sender.return_value.json.return_value = {
+        "ok": outcome == "success",
+        "result": {"message_id": 123},
+    }
+    if outcome == "connection_error":
+        sender.side_effect = requests.ConnectionError("private-token")
+    report = Mock()
+    calls = Mock()
+    calls.attach_mock(connection.commit, "commit")
+    calls.attach_mock(report, "report")
+    monkeypatch.setattr(project_notifications, "send_message", sender)
+    monkeypatch.setattr(project_notifications, "send_subscriber_delivery_alert", report)
+
+    project_notifications.deliver_project_alert(connection, 7, "token", "chat")
+
+    expected_error = {
+        "success": None,
+        "rejected": "Telegram rejected message",
+        "connection_error": "ConnectionError",
+    }[outcome]
+    report.assert_called_once_with(7, "Applications open\nProject", expected_error)
+    assert [call[0] for call in calls.mock_calls] == ["commit", "report"]
+    assert cursor.execute.call_args.args[1][0] == expected_error
+
+
+def test_already_delivered_event_sends_no_delivery_report(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Skipped events do not create misleading logs about another delivery."""
+    connection = MagicMock()
+    cursor = connection.cursor.return_value.__enter__.return_value
+    cursor.fetchone.return_value = None
+    report = Mock()
+    sender = Mock()
+    monkeypatch.setattr(project_notifications, "send_subscriber_delivery_alert", report)
+    monkeypatch.setattr(project_notifications, "send_message", sender)
+
+    project_notifications.deliver_project_alert(connection, 7, "token", "chat")
+
+    report.assert_not_called()
+    sender.assert_not_called()
