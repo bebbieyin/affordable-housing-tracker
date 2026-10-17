@@ -28,45 +28,54 @@ A Telegram channel announces new openings and update changes to the projects.
 Only confirmed-open projects appear. Failed checks keep the last successful data.
 Missing details stay unknown; projects without coordinates still appear in the list.
 
-## Getting started
+## Local flow
 
-Install Python 3.12–3.14, uv, just, Node.js 22.18+, pnpm 10.33.2, and
-[Azure Functions Core Tools v4](https://learn.microsoft.com/en-us/azure/azure-functions/functions-run-local).
+Start the local services:
 
 ```bash
-just setup
-cp src/local.settings.json.example src/local.settings.json
-cp frontend/.env.example frontend/.env.local
+just local-run
 ```
 
-Start a local SQL Server database. Set its `SQL_CONNECTION_STRING` in the
-repository-root `.env` for CLI commands, and in `Values` in
-`src/local.settings.json` for the API. Both files are ignored by Git.
-
-Start `just local-run` in another terminal to run storage emulation, the API and
-the frontend. Then initialize SQL and publish the first dashboard snapshot:
+In another terminal, apply migrations, then collect listings:
 
 ```bash
 just db-migrate
 just collect
 ```
 
-Open http://127.0.0.1:5173; the API runs at http://localhost:7071/api.
-Real listings require a database and a successful collection. Telegram settings
-are optional locally.
+Open http://127.0.0.1:5173.
 
-## Basic commands
+## Production flow
+
+After merging changes into `main`, deploy:
+
+```bash
+just deploy
+```
+
+Then trigger a production collection when needed:
+
+```bash
+just collect-prod
+```
+
+Collection runs in the background; check the operator Telegram report or Azure
+Functions logs for completion.
+
+For initial setup, see the [operations guide](docs/operations.md).
+
+## All just commands
 
 | Command | Purpose |
 | --- | --- |
-| `just` | List available commands |
+| `just` / `just default` | List available commands |
 | `just setup` | Install dependencies |
 | `just local-run` | Start storage, API and frontend together; Ctrl+C stops all three |
 | `just dev ui` | Start only the frontend |
 | `just dev-api` | Start only the API |
 | `just dev-storage` | Start only local storage emulation |
-| `just collect` | Refresh listings from all four official portals |
-| `just collect-prod` | Trigger production collection using your Azure login; returns without waiting for completion |
+| `just collect` | Refresh listings from all four official portals using local configuration |
+| `just collect-prod` | Trigger production collection without waiting for completion |
 | `just snapshot-publish` | Rebuild the dashboard snapshot from SQL without scraping |
 | `just db-migrate` | Apply database migrations using an administrator SQL connection |
 | `just check` | Run backend and frontend quality checks |
@@ -74,20 +83,11 @@ are optional locally.
 | `just security` | Run Bandit security checks |
 | `just test` | Run backend tests |
 | `just frontend-check` | Check frontend types, build and tests |
-| `just test-sql` | Run SQL integration tests against `housing_test` |
+| `just test-sql` | Run SQL integration tests against `housing_test`; requires `SQL_TEST_CONNECTION_STRING` |
 | `just infra-check` | Validate Terraform and policies without deploying |
 | `just infra-plan [operator_ipv4]` | Generate a Terraform plan; optionally allow your IP for migrations |
 | `just infra-apply <plan_run_id>` | Apply a reviewed Terraform plan through GitHub Actions |
 | `just deploy` | Deploy Terraform, changed SQL migrations and the application from remote `main` |
-
-SQL integration tests require `SQL_TEST_CONNECTION_STRING`. Deployment requires
-Azure and GitHub configuration; see the [operations guide](docs/operations.md).
-
-After merging changes into `main`, run `just deploy`. It waits for each workflow,
-shows the Terraform plan for approval when resources change, applies changed SQL
-migrations and removes temporary database access before deploying the app.
-Migrations use your Azure SQL administrator login; the command opens Azure login
-if needed. Keep the terminal open until it finishes.
 
 ## Repository layout
 
