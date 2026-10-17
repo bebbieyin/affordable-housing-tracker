@@ -11,6 +11,7 @@ import requests
 import project_notifications
 from persistence import ProjectObservation
 from project_notifications import project_alert_message
+from telegram_alerts import RunReport
 
 PROJECT = ProjectObservation(
     source_url="https://official.example/project/1",
@@ -275,3 +276,55 @@ def test_no_pending_projects_sends_no_subscriber_message(
 
     sender.assert_not_called()
     assert connection.commit.call_count == 2  # noqa: PLR2004
+
+
+@pytest.mark.parametrize("status", ["partial", "failed"])
+def test_incomplete_collection_cannot_claim_no_updates(
+    monkeypatch: pytest.MonkeyPatch, status: str
+) -> None:
+    """A failed source is not evidence that there are no new project openings."""
+    monkeypatch.setenv("TELEGRAM_SUBSCRIBER_BOT_TOKEN", "token")
+    monkeypatch.setenv("TELEGRAM_SUBSCRIBER_CHAT_ID", "chat")
+    connection = MagicMock()
+    cursor = connection.cursor.return_value.__enter__.return_value
+    cursor.fetchone.return_value = None
+    cursor.fetchall.return_value = []
+    sender = Mock()
+    monkeypatch.setattr(project_notifications, "send_message", sender)
+    report = RunReport(collections=[("pr1ma", "success", []), ("rumawip", status, [])])
+
+    project_notifications.deliver_project_alerts(connection, report)
+
+    sender.assert_not_called()
+    assert report.quiet_day_delivery is None
+
+
+def test_quiet_day_uses_malaysia_date_and_records_delivery(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The daily confirmation has a local timestamp and its own delivery record."""
+    checked_at = datetime(2026, 10, 17, 16, tzinfo=UTC)
+    monkeypatch.setattr(
+        project_notifications, "datetime", Mock(now=Mock(return_value=checked_at))
+    )
+    monkeypatch.setenv("TELEGRAM_SUBSCRIBER_BOT_TOKEN", "token")
+    monkeypatch.setenv("TELEGRAM_SUBSCRIBER_CHAT_ID", "chat")
+    monkeypatch.setenv("FRONTEND_URL", "https://housing.example")
+    connection = MagicMock()
+    cursor = connection.cursor.return_value.__enter__.return_value
+    cursor.fetchone.return_value = None
+    cursor.fetchall.return_value = []
+    sender = Mock()
+    sender.return_value.json.return_value = {"ok": True, "result": {"message_id": 123}}
+    monkeypatch.setattr(project_notifications, "send_message", sender)
+    report = RunReport(collections=[("pr1ma", "success", [])])
+
+    project_notifications.deliver_project_alerts(connection, report)
+
+    sender.assert_called_once()
+    message = sender.call_args.args[2]
+    assert "2026-10-18 00:00:00 MYT" in message
+    assert "No new project openings or project updates found today." in message
+    assert "https://housing.example" in message
+    assert cursor.execute.call_args.args[1] == (None, 123, None, date(2026, 10, 18))
+    assert report.quiet_day_delivery == "delivered"

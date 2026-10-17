@@ -114,6 +114,78 @@ def deliver_project_alerts(
         return
     for alert_type in DAILY_HEADINGS:
         deliver_daily_digest(connection, alert_type, token, chat_id, report)
+    if (
+        report is not None
+        and report.collections
+        and all(status == "success" for _, status, _ in report.collections)
+    ):
+        deliver_quiet_day_message(connection, token, chat_id, report)
+
+
+def deliver_quiet_day_message(
+    connection: Connection, token: str, chat_id: str, report: RunReport
+) -> None:
+    """Confirm a successful quiet check once per Malaysia day, with durable retries."""
+    timestamp = datetime.now(UTC).astimezone(ZoneInfo("Asia/Kuala_Lumpur"))
+    day_start = (
+        timestamp.replace(hour=0, minute=0, second=0, microsecond=0)
+        .astimezone(UTC)
+        .replace(tzinfo=None)
+    )
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT delivered_at FROM dbo.subscriber_daily_checks "
+                "WITH (UPDLOCK, HOLDLOCK) WHERE report_date = ?",
+                (timestamp.date(),),
+            )
+            previous = cursor.fetchone()
+            if previous is None or previous[0] is None:
+                cursor.execute(
+                    "SELECT TOP (1) notification_id FROM dbo.project_notifications "
+                    "WITH (UPDLOCK, HOLDLOCK) "
+                    "WHERE delivered_at IS NULL OR delivered_at >= ?",
+                    (day_start,),
+                )
+                if cursor.fetchone() is None:
+                    if previous is None:
+                        cursor.execute(
+                            "INSERT dbo.subscriber_daily_checks (report_date) "
+                            "VALUES (?)",
+                            (timestamp.date(),),
+                        )
+                    message = (
+                        f"🕒 Time: {timestamp:%Y-%m-%d %H:%M:%S} MYT (UTC+08:00)\n"
+                        "✅ Daily housing check complete\n\n"
+                        "No new project openings or project updates found today.\n"
+                        "You can still browse existing open projects on Rumah Watch."
+                    )
+                    if frontend_url := os.environ.get("FRONTEND_URL"):
+                        message += f"\n\n🌐 {frontend_url}"
+                    error = None
+                    message_id = None
+                    try:
+                        result = send_message(token, chat_id, message).json()
+                        if result.get("ok"):
+                            message_id = result["result"]["message_id"]
+                        else:
+                            error = "Telegram rejected message"
+                    except requests.RequestException as exception:
+                        error = type(exception).__name__
+                    cursor.execute(
+                        "UPDATE dbo.subscriber_daily_checks "
+                        "SET attempts = attempts + 1, "
+                        "last_error = COALESCE(?, last_error), "
+                        "telegram_message_id = ?, "
+                        "delivered_at = CASE WHEN ? IS NULL THEN SYSUTCDATETIME() END "
+                        "WHERE report_date = ?",
+                        (error, message_id, error, timestamp.date()),
+                    )
+                    report.quiet_day_delivery = error or "delivered"
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
 
 
 def deliver_daily_digest(

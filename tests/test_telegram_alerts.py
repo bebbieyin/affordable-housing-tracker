@@ -252,7 +252,7 @@ def test_full_collection_sends_only_one_developer_message(
         (7, "Applications open\nProject A"),
         (8, "Applications open\nProject B"),
     ]
-    cursor.fetchone.side_effect = [None, (9,)]
+    cursor.fetchone.side_effect = [None, (9,), None, (7,)]
     successful = Mock()
     successful.json.return_value = {"ok": True, "result": {"message_id": 123}}
     post.side_effect = [successful, Mock()]

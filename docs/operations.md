@@ -347,7 +347,8 @@ As the Entra SQL administrator, create the Functions user with
 `CREATE USER [id-aht-yin001-functions] FROM EXTERNAL PROVIDER` (use the deployed
 identity name if the suffix changes) and grant only:
 
-- `SELECT, INSERT, UPDATE` on `dbo.projects` and `dbo.project_notifications`
+- `SELECT, INSERT, UPDATE` on `dbo.projects`, `dbo.project_notifications` and
+  `dbo.subscriber_daily_checks` (added by migration 009)
 - `SELECT, INSERT` on `dbo.collection_runs`, `dbo.project_history` and
   `dbo.notification_baselines`
 
@@ -395,6 +396,12 @@ subscriptions are not implemented.
   Both messages include a Malaysia date and time. Opening alerts use the label
   "New Project"; the official status must still be confirmed open. Each project
   keeps its name, scheme, area and official link. Empty categories send nothing.
+  When all sources finish successfully and there are no pending alerts or alerts
+  delivered that Malaysia day, subscribers receive a daily confirmation that no
+  new openings or project updates were found. Migration 009 records this message
+  once per Malaysia day; failed deliveries retry on the next successful refresh.
+  Partial or failed collection never sends a misleading no-updates message.
+  The operator summary records quiet-day delivery separately from project alerts.
   After a successful digest, same-day alerts in that category wait until the
   next day. Each category records delivery independently, so a retry of a failed
   category cannot resend the successful one. Included events share their

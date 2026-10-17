@@ -33,6 +33,7 @@ from persistence import (
 )
 from project_notifications import deliver_project_alerts
 from source_health import list_source_health
+from telegram_alerts import RunReport
 from tests.test_collection import install_portals
 
 CHECKED_AT = datetime(2026, 10, 12, 1, tzinfo=UTC)
@@ -61,6 +62,7 @@ def migrated_database() -> Iterator[Connection]:
 def database(migrated_database: Connection) -> Connection:
     """Clear only test data between cases, retaining the migrated schema."""
     with migrated_database.cursor() as cursor:
+        cursor.execute("DELETE dbo.subscriber_daily_checks")
         cursor.execute("DELETE dbo.project_notifications")
         cursor.execute("DELETE dbo.notification_baselines")
         cursor.execute("DELETE dbo.project_history")
@@ -124,8 +126,9 @@ def test_migrations_are_repeatable(database: Connection) -> None:
         ("006_project_expected_completion.sql",),
         ("007_project_notifications.sql",),
         ("008_notification_alert_type.sql",),
+        ("009_subscriber_daily_checks.sql",),
     ]
-    assert len(fetch_rows(database, "SELECT name FROM sys.tables")) == 6  # noqa: PLR2004
+    assert len(fetch_rows(database, "SELECT name FROM sys.tables")) == 7  # noqa: PLR2004
 
 
 def test_notification_category_migration_preserves_pending_alerts(
@@ -1251,4 +1254,92 @@ def test_telegram_simulation_delivery(
             "FROM dbo.project_notifications",
         )
         == [(expected_attempts, expected_error, int(expected_error is None))] * 2
+    )
+
+
+@pytest.mark.parametrize(
+    ("token", "expected_attempts", "expected_error"),
+    [
+        ("test-token", 1, None),
+        ("unavailable-token", 2, "HTTPError"),
+        ("rejected-token", 2, "HTTPError"),
+    ],
+)
+def test_quiet_day_simulation_retry_and_daily_limit(
+    database: Connection,
+    monkeypatch: pytest.MonkeyPatch,
+    token: str,
+    expected_attempts: int,
+    expected_error: str | None,
+) -> None:
+    """Real HTTP and SQL preserve quiet-day retries and limits across fresh reports."""
+    base_url = os.environ.get("TELEGRAM_SIMULATION_URL")
+    if base_url is None:
+        pytest.skip("Start the Telegram Postman simulation")
+    monkeypatch.setattr("telegram_alerts.TELEGRAM_API", base_url)
+    monkeypatch.setenv("TELEGRAM_SUBSCRIBER_BOT_TOKEN", token)
+    monkeypatch.setenv("TELEGRAM_SUBSCRIBER_CHAT_ID", "test-channel")
+    report = RunReport(collections=[("official_portal", "success", [])])
+
+    deliver_project_alerts(database, report)
+
+    assert report.quiet_day_delivery == (expected_error or "delivered")
+    monkeypatch.setenv("TELEGRAM_SUBSCRIBER_BOT_TOKEN", "test-token")
+    deliver_project_alerts(
+        database, RunReport(collections=[("official_portal", "success", [])])
+    )
+    repeated = RunReport(collections=[("official_portal", "success", [])])
+    deliver_project_alerts(database, repeated)
+    assert repeated.quiet_day_delivery is None
+    assert fetch_rows(
+        database,
+        "SELECT attempts, last_error, telegram_message_id, "
+        "CASE WHEN delivered_at IS NULL THEN 0 ELSE 1 END "
+        "FROM dbo.subscriber_daily_checks",
+    ) == [
+        (
+            expected_attempts,
+            expected_error,
+            123,
+            1,
+        )
+    ]
+
+    tomorrow = datetime.now(UTC) + timedelta(days=1)
+    monkeypatch.setattr(
+        "project_notifications.datetime", Mock(now=Mock(return_value=tomorrow))
+    )
+    following_day = RunReport(collections=[("official_portal", "success", [])])
+    deliver_project_alerts(database, following_day)
+    assert following_day.quiet_day_delivery == "delivered"
+    assert (
+        len(fetch_rows(database, "SELECT report_date FROM dbo.subscriber_daily_checks"))
+        == 2  # noqa: PLR2004 - one check on each Malaysia day
+    )
+
+
+@pytest.mark.parametrize("delivered", [False, True])
+def test_project_alerts_suppress_quiet_day_message(
+    database: Connection, monkeypatch: pytest.MonkeyPatch, *, delivered: bool
+) -> None:
+    """Neither pending failures nor today's delivered alerts are a quiet day."""
+    save_run(database, [])
+    save_run(database, [observation()])
+    monkeypatch.setenv("TELEGRAM_SUBSCRIBER_BOT_TOKEN", "fake-token")
+    monkeypatch.setenv("TELEGRAM_SUBSCRIBER_CHAT_ID", "fake-channel")
+    response = Mock()
+    response.json.return_value = {"ok": True, "result": {"message_id": 123}}
+    sender = Mock(return_value=response)
+    if not delivered:
+        sender.side_effect = requests.ConnectionError("private-token")
+    monkeypatch.setattr("telegram_alerts.requests.post", sender)
+    report = RunReport(collections=[("official_portal", "success", [])])
+
+    deliver_project_alerts(database, report)
+
+    sender.assert_called_once()
+    assert report.quiet_day_delivery is None
+    assert (
+        fetch_rows(database, "SELECT report_date FROM dbo.subscriber_daily_checks")
+        == []
     )

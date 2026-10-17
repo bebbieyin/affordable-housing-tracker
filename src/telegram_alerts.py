@@ -22,6 +22,7 @@ class RunReport:
     collections: list[tuple[str, str, list[str]]] = field(default_factory=list)
     deliveries: list[tuple[int, str | None]] = field(default_factory=list)
     snapshot_error: str | None = None
+    quiet_day_delivery: str | None = None
 
 
 def send_message(
@@ -98,6 +99,8 @@ def send_run_report(report: RunReport) -> None:
     failed = [(identifier, error) for identifier, error in report.deliveries if error]
     delivered = len(report.deliveries) - len(failed)
     text += f"\n📨 Project alerts: {delivered} delivered, {len(failed)} failed"
+    if report.quiet_day_delivery is not None:
+        text += f"\n📨 Quiet-day subscriber message: {report.quiet_day_delivery}"
     for identifier, error in failed:
         prefix = "\n❌ Failed notification "
         bold_spans.append((len(text) + len(prefix), len(str(identifier))))
