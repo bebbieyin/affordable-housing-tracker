@@ -114,6 +114,16 @@ resource "azapi_resource" "deployment_container" {
   }
 }
 
+# Private dashboard snapshot, read through Functions using its existing identity.
+resource "azapi_resource" "snapshot_container" {
+  type      = "Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01"
+  name      = "snapshots"
+  parent_id = "${azurerm_storage_account.functions.id}/blobServices/default"
+  body = {
+    properties = { publicAccess = "None" }
+  }
+}
+
 resource "azurerm_role_assignment" "functions_storage" {
   for_each = toset([
     "Storage Blob Data Owner",

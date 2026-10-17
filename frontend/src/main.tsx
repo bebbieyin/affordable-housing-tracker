@@ -2,8 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { guideVerifiedAt, schemeGuides } from "./guides";
 import {
-  fetchProjects,
-  fetchSourceHealth,
+  fetchSnapshot,
   filterProjects,
   formatAreaLabel,
   getProjectViewState,
@@ -213,25 +212,22 @@ function App() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [sourceHealthError, setSourceHealthError] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
     setError("");
-    setSourceHealthError(false);
     const apiUrl = import.meta.env.VITE_API_URL ?? "http://localhost:7071/api";
-    fetchProjects(apiUrl, controller.signal)
-      .then(setProjects)
+    fetchSnapshot(apiUrl, controller.signal)
+      .then((snapshot) => {
+        if (controller.signal.aborted) return;
+        setProjects(snapshot.projects);
+      })
       .catch(() => {
         if (!controller.signal.aborted) setError("Listings are temporarily unavailable. Please try again.");
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
-      });
-    fetchSourceHealth(apiUrl, controller.signal)
-      .catch(() => {
-        if (!controller.signal.aborted) setSourceHealthError(true);
       });
     return () => controller.abort();
   }, [attempt]);
@@ -331,6 +327,11 @@ function App() {
                 </select>
               </label>
             </div>
+            <p className="disclaimer" role="note">
+              <strong>Disclaimer:</strong> Listings are collected from official government
+              housing portals and may be outdated or incomplete. Always refer to the
+              official portal for the most accurate information before applying.
+            </p>
             <div className="results-toolbar">
               <p aria-live="polite">
                 {projectViewState === "loading" ? "Checking stored listings…" : projectViewState === "error" ? "Listings unavailable" : (
@@ -358,15 +359,10 @@ function App() {
                 </button>
               </div>
             </div>
-            {projectViewState === "stale" && (
+            {error && projects.length > 0 && (
               <p className="source-warning" role="status">
                 Showing previously loaded listings because the latest refresh failed. Their check times show when each was last confirmed.
                 <button className="inline-retry" onClick={() => setAttempt(attempt + 1)}>Try again</button>
-              </p>
-            )}
-            {sourceHealthError && !loading && !error && (
-              <p className="source-warning" role="status">
-                Listing check status is unavailable. Listings still show their last successful check time.
               </p>
             )}
             {(query || scheme || area || state) && (
@@ -400,7 +396,7 @@ function App() {
                 <p>{error}</p>
                 <button className="primary-button" onClick={() => setAttempt(attempt + 1)}>Try again</button>
               </div>
-            ) : projectViewState === "results" ? (
+            ) : projectViewState === "results" || projectViewState === "stale" ? (
               <div className="project-grid">
                 {results.map((project) => (
                   <ProjectCard

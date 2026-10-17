@@ -7,11 +7,13 @@ from functools import partial
 from pathlib import Path
 
 import azure.functions as func
+from azure.core.exceptions import AzureError
 from mssql_python import Connection, Error
 
 from collectors.__main__ import collect_all
 from database import connect_database
 from listings import get_project, get_project_history, list_filters, search_projects
+from snapshots import read_snapshot
 from source_health import list_source_health
 
 logger = logging.getLogger(__name__)
@@ -47,6 +49,26 @@ def health(req: func.HttpRequest) -> func.HttpResponse:  # noqa: ARG001
     )
     return func.HttpResponse(
         '{"status": "ok"}', mimetype="application/json", headers=headers
+    )
+
+
+@app.route(route="snapshot", methods=["GET"])
+def snapshot(req: func.HttpRequest) -> func.HttpResponse:  # noqa: ARG001
+    """Serve the dashboard from Blob Storage without connecting to SQL."""
+    try:
+        body = read_snapshot()
+    except (AzureError, KeyError):
+        logger.error("Listings snapshot unavailable")  # noqa: TRY400 - omit credentials
+        return func.HttpResponse(
+            '{"error": "Listings are temporarily unavailable"}',
+            status_code=503,
+            mimetype="application/json",
+            headers={"Cache-Control": "no-store"},
+        )
+    return func.HttpResponse(
+        body,
+        mimetype="application/json",
+        headers={"Cache-Control": "public, max-age=60"},
     )
 
 

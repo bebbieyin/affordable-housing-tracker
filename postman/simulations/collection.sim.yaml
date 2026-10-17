@@ -1,0 +1,5 @@
+simulation: collection
+routing: path
+mocks:
+  - routeKey: functions
+    path: ../mocks/functions/config.yaml

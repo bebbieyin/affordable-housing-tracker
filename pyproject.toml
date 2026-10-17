@@ -6,6 +6,8 @@ readme = "README.md"
 requires-python = ">=3.12,<3.15"
 dependencies = [
     "azure-functions>=1.25.0",
+    "azure-identity~=1.26.0",
+    "azure-storage-blob~=12.29.0",
     "beautifulsoup4~=4.14.3",
     "mssql-python~=1.15.0",
     "requests~=2.34.2",

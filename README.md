@@ -16,7 +16,7 @@ A Telegram channel announces new openings and update changes to the projects.
 | Part | What it does |
 | --- | --- |
 | Dashboard | Browse, search and filter projects, view maps and compare schemes. |
-| HTTP API | Serves saved project data to the dashboard. |
+| HTTP API | Serves a saved Blob Storage snapshot to the dashboard without waking SQL. |
 | Daily collectors | Check official portals daily and track project changes. |
 | Database | Stores projects, history, collection results and alert records. |
 | Telegram | Sends project alerts to one channel and run reports to the operator. |
@@ -43,13 +43,14 @@ Start a local SQL Server database. Set its `SQL_CONNECTION_STRING` in the
 repository-root `.env` for CLI commands, and in `Values` in
 `src/local.settings.json` for the API. Both files are ignored by Git.
 
+Start `just local-run` in another terminal to run storage emulation, the API and
+the frontend. Then initialize SQL and publish the first dashboard snapshot:
+
 ```bash
 just db-migrate
 just collect
-just local-run
 ```
 
-`just local-run` starts Azurite storage emulation, the API and the frontend.
 Open http://127.0.0.1:5173; the API runs at http://localhost:7071/api.
 Real listings require a database and a successful collection. Telegram settings
 are optional locally.
@@ -65,6 +66,8 @@ are optional locally.
 | `just dev-api` | Start only the API |
 | `just dev-storage` | Start only local storage emulation |
 | `just collect` | Refresh listings from all four official portals |
+| `just collect-prod` | Trigger collection in production using your Azure login |
+| `just snapshot-publish` | Rebuild the dashboard snapshot from SQL without scraping |
 | `just db-migrate` | Apply database migrations |
 | `just check` | Run backend and frontend quality checks |
 | `just test-sql` | Run SQL integration tests against `housing_test` |
@@ -110,7 +113,7 @@ Official portal evidence and parsing rules live in [source notes](docs/sources/)
 | Azure Static Web Apps Free | Hosts the dashboard. |
 | Azure Functions Flex Consumption | Runs the API, daily collectors and Telegram delivery. |
 | Azure SQL Database | Stores projects, history and alert records. |
-| Azure Storage | Stores Functions files, runtime state and Terraform state. |
+| Azure Storage | Stores the dashboard snapshot, Functions files, runtime state and Terraform state. |
 | Application Insights + Log Analytics | Records logs, errors and SQL audits. |
 | Azure Virtual Network + Network Security Group | Controls backend network access. |
 | Azure managed identities | Authenticates Functions and GitHub Actions. |
