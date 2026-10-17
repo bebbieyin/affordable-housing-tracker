@@ -10,12 +10,21 @@ setup:
     uv sync --frozen --all-groups
     pnpm install --frozen-lockfile
 
-# Deploy the latest main commit through GitHub Actions.
+# Deploy infrastructure, pending SQL migrations, and the latest main application.
 deploy:
+    uv run --frozen python scripts/deploy.py
+
+# Generate a Terraform plan on main; optionally allow one administrator IPv4.
+infra-plan operator_ipv4="":
+    gh workflow run terraform-deploy.yml --ref main -f operator_ipv4={{quote(operator_ipv4)}}
+
+# Apply a reviewed Terraform plan using its GitHub Actions run ID.
+infra-apply plan_run_id:
     #!/usr/bin/env bash
     set -euo pipefail
-    revision=$(gh api repos/{owner}/{repo}/commits/main --jq .sha)
-    gh workflow run application-deploy.yml --ref main -f confirm_revision="$revision"
+    plan_run_id={{quote(plan_run_id)}}
+    revision=$(gh run view "$plan_run_id" --json headSha --jq .headSha)
+    gh workflow run terraform-deploy.yml --ref main -f apply=true -f plan_run_id="$plan_run_id" -f confirm_revision="$revision"
 
 # Run all quality checks.
 check: lint security test frontend-check
@@ -58,7 +67,7 @@ lint:
 
 # Run Bandit security checks.
 security:
-    uv run --frozen --group lint bandit -r src tests -s B101
+    uv run --frozen --group lint bandit -r src scripts tests -s B101
 
 # Run application tests.
 test:

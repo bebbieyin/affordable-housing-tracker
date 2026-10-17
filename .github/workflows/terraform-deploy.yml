@@ -12,7 +12,7 @@ on:
         type: string
         default: ""
       confirm_revision:
-        description: "Full main-branch commit SHA approved for apply; unused for plan-only"
+        description: "Full main-branch commit SHA; optional for plan-only"
         type: string
         default: ""
       plan_run_id:
@@ -53,6 +53,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Confirm the requested production revision
+        if: inputs.confirm_revision != ''
+        run: test "$APPROVED_REVISION" = "$GITHUB_SHA"
+        env:
+          APPROVED_REVISION: ${{ inputs.confirm_revision }}
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: "1.15.8"
@@ -68,11 +73,30 @@ jobs:
             -backend-config="key=housing.tfstate" \
             -backend-config="use_azuread_auth=true"
       - name: Plan
-        run: terraform -chdir=infra plan -input=false -out=deployment.tfplan
+        run: |
+          terraform -chdir=infra plan -input=false -out=deployment.tfplan
+          terraform -chdir=infra show -no-color deployment.tfplan > infra/plan.txt
+          terraform -chdir=infra show -json deployment.tfplan | python -c '
+          import json
+          import sys
+          from pathlib import Path
+
+          plan = json.load(sys.stdin)
+          changes = [
+              {"address": item["address"], "actions": item["change"]["actions"]}
+              for item in plan.get("resource_changes", [])
+              if item["change"]["actions"] != ["no-op"]
+          ]
+          summary = {"changes": changes}
+          Path("infra/summary.json").write_text(json.dumps(summary))
+          '
       - uses: actions/upload-artifact@v4
         with:
           name: terraform-plan
-          path: infra/deployment.tfplan
+          path: |
+            infra/deployment.tfplan
+            infra/plan.txt
+            infra/summary.json
           retention-days: 1
 
   apply:
