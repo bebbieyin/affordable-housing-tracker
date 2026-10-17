@@ -21,8 +21,12 @@ deploy:
 check: lint security test frontend-check
 
 # Open the frontend dashboard locally.
-dev:
-    pnpm dev
+dev target:
+    #!/usr/bin/env bash
+    case {{quote(target)}} in
+        ui) pnpm dev ;;
+        *) echo "Unknown dev target: use 'just dev ui'." >&2; exit 1 ;;
+    esac
 
 # Run the standalone Functions API with the project's Python environment.
 dev-api:
@@ -40,7 +44,7 @@ local-run:
     just dev-storage &
     sleep 3
     just dev-api &
-    just dev
+    just dev ui
 
 # Check frontend types, production build, and filtering behavior.
 frontend-check:
