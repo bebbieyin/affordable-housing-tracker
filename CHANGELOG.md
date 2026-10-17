@@ -1,3 +1,10 @@
+# [1.14.0](https://github.com/bebbieyin/affordable-housing-tracker/compare/v1.13.0...v1.14.0) (2026-10-17)
+
+
+### Features
+
+* send subscribers a daily message when no project alerts are available ([c215a14](https://github.com/bebbieyin/affordable-housing-tracker/commit/c215a1499f52c7e36d032bbf30a75f0da9bb3dee))
+
 # [1.13.0](https://github.com/bebbieyin/affordable-housing-tracker/compare/v1.12.4...v1.13.0) (2026-10-17)
 
 
