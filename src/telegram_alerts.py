@@ -83,7 +83,7 @@ def send_subscriber_delivery_alert(
 
 
 def send_run_report(report: RunReport) -> None:
-    """Send one compact developer summary rather than individual project logs."""
+    """Send a developer summary, followed by collection errors when present."""
     text = "📋 Daily developer summary\n\n"
     bold_spans = []
     for source, status, errors in report.collections:
@@ -103,6 +103,15 @@ def send_run_report(report: RunReport) -> None:
         bold_spans.append((len(text) + len(prefix), len(str(identifier))))
         text += f"{prefix}{identifier}: {error}"
     send_logs_message(text, bold_spans)
+    error_sections = [
+        f"{source}\n" + "\n".join(errors)
+        for source, _, errors in report.collections
+        if errors
+    ]
+    if error_sections:
+        send_logs_message(
+            "🔎 Collection error details\n\n" + "\n\n".join(error_sections), []
+        )
 
 
 def send_logs_message(text: str, bold_spans: list[tuple[int, int]]) -> None:

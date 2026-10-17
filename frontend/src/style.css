@@ -368,6 +368,16 @@ select {
   padding: 5px 7px;
   font-weight: 600;
 }
+.new-label {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 5px 7px;
+  border-radius: 4px;
+  background: #fff0c2;
+  color: #795400;
+  font-size: 13px;
+  font-weight: 600;
+}
 .card-body h3 {
   font-size: 18px;
   margin: 10px 0 8px;

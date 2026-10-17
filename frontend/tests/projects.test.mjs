@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fetchSnapshot, filterProjects, formatArea, formatCheckedAt, formatPrice, formatSize, formatStatus, formatTenure, formatUnits, getProjectViewState, latestCheckedAt, locatedProjects, mapLinkUrl, mapUrl } from "../src/projects.ts";
+import { fetchSnapshot, filterProjects, formatArea, formatCheckedAt, formatPrice, formatSize, formatStatus, formatTenure, formatUnits, getProjectViewState, isNewProject, latestCheckedAt, locatedProjects, mapLinkUrl, mapUrl } from "../src/projects.ts";
 
 const project = {
   project_id: 1, name: "Test housing", scheme: "Rumah Selangorku",
@@ -8,9 +8,25 @@ const project = {
   application_status: "open", source_url: "https://official.example/1",
   application_url: null, price_min: 250000, price_max: null,
   application_start: null, application_end: null, latitude: null,
-  longitude: null, last_seen: "2026-10-12T01:00:00+00:00",
+  longitude: null, first_seen: "2026-10-01T01:00:00+00:00", last_seen: "2026-10-12T01:00:00+00:00",
 };
 const projects = [project, { ...project, project_id: 2, application_status: "unknown" }];
+
+test("new projects use first discovery and expire after 30 days", () => {
+  const now = Date.parse("2026-11-17T01:00:00Z");
+  const recent = { ...project, first_seen: "2026-10-18T01:00:00Z" };
+  assert.equal(isNewProject({ ...recent, first_seen: "2026-11-17T01:00:00Z" }, now), true);
+  assert.equal(isNewProject({ ...recent, first_seen: "2026-10-18T01:00:00.001Z" }, now), true);
+  assert.equal(isNewProject(recent, now), false);
+  assert.equal(isNewProject({ ...recent, last_seen: "2026-11-17T01:00:00Z" }, now), false);
+  assert.equal(isNewProject({ ...recent, first_seen: "2026-11-18T01:00:00Z" }, now), false);
+});
+
+test("only projects added after October 17 in Malaysia can be new", () => {
+  const now = Date.parse("2026-10-18T09:00:00+08:00");
+  assert.equal(isNewProject({ ...project, first_seen: "2026-10-17T23:59:59.999+08:00" }, now), false);
+  assert.equal(isNewProject({ ...project, first_seen: "2026-10-17T16:00:00Z" }, now), true);
+});
 
 test("search combines scheme and area filters and excludes unconfirmed openings", () => {
   assert.deepEqual(filterProjects(projects, "  PETALING ", "Rumah Selangorku", "Selangor").map(p => p.project_id), [1]);
