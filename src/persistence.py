@@ -180,3 +180,29 @@ def persist_collection(  # noqa: PLR0913 - explicit collection metadata
         connection.rollback()
         raise
     return run_id
+
+
+def prune_collection_runs(connection: Connection, now: datetime) -> int:
+    """Delete run logs older than six months that no project record refers to."""
+    try:
+        with connection.cursor() as cursor:
+            # Runs linked to projects, history, or alerts stay for the foreign keys.
+            cursor.execute(
+                """
+                DELETE run FROM dbo.collection_runs AS run
+                WHERE run.started_at < DATEADD(month, -6, ?)
+                    AND NOT EXISTS (SELECT 1 FROM dbo.projects
+                        WHERE last_run_id = run.run_id)
+                    AND NOT EXISTS (SELECT 1 FROM dbo.project_history
+                        WHERE run_id = run.run_id)
+                    AND NOT EXISTS (SELECT 1 FROM dbo.project_notifications
+                        WHERE run_id = run.run_id)
+                """,
+                (utc_timestamp(now),),
+            )
+            deleted = cursor.rowcount
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    return deleted

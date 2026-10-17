@@ -19,6 +19,12 @@ from collectors.runner import CollectionResult
 PROJECT = {"project_id": 1, "name": "Stored home", "last_seen": "2026-10-16T01:00:00Z"}
 
 
+@pytest.fixture(autouse=True)
+def no_run_cleanup(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Collection tests here use a mock connection, so skip SQL run cleanup."""
+    monkeypatch.setattr(collection, "prune_collection_runs", Mock(return_value=0))
+
+
 def test_azure_storage_uses_managed_identity(monkeypatch: pytest.MonkeyPatch) -> None:
     """Production must use its existing identity and close both SDK clients."""
     monkeypatch.setenv("AzureWebJobsStorage__accountName", "teststorage")
