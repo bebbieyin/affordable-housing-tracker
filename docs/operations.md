@@ -539,6 +539,23 @@ this workflow and commit and applies it without replanning. A new commit or
 expired artifact needs a new plan. Resource tags and `INFRA_COMMIT_SHA` record
 the applied revision.
 
+From the terminal, use these commands with GitHub CLI installed and authenticated:
+
+```bash
+just infra-plan
+gh run list --workflow terraform-deploy.yml --limit 5
+gh run view <plan_run_id> --log
+# Review the successful plan before applying it.
+just infra-apply <plan_run_id>
+```
+
+For migrations, use `just infra-plan <your-public-ipv4>` to include temporary SQL
+access in the plan. After applying it and running `just db-migrate`, run
+`just infra-plan` and apply that new plan to remove access. Wait for each apply
+to succeed before continuing. Both recipes only dispatch workflows; they do not
+wait for completion. Keep `main` unchanged between plan and apply; `infra-apply`
+uses the plan run's commit SHA, which the workflow checks against `main`.
+
 ### Application rollout and rollback
 
 **Application deployment** publishes from `main` after CI checks. It signs in
@@ -556,10 +573,41 @@ Before the first rollout, apply all migrations from a permitted IP and grant the
 [SQL permissions](#sql-access), then remove the temporary IP rule. Application
 deployment does not run migrations or grant permissions.
 
-Dispatch **Application deployment** with `confirm_revision` set to the full
-approved `main` commit SHA. With GitHub CLI installed and authenticated, run
-`just deploy` to dispatch it for the latest remote `main` commit. Local changes
-must be merged into `main` first. The backend records `deployed_commit.txt`,
+For routine releases, merge changes into `main`, then run:
+
+```bash
+just deploy
+```
+
+Install and authenticate GitHub CLI first. SQL migrations also need Azure CLI,
+curl and an Azure SQL administrator account. The command uses the project's
+`.azure/cli` login directory unless `AZURE_CONFIG_DIR` is already set, and opens
+`az login` when needed. No production connection string needs to be entered.
+
+The command fetches remote `main` and runs its Terraform plan through GitHub
+Actions. It displays the plan and asks for `y` before applying resource changes;
+an unchanged plan needs no approval. Revision tags normally change on a new
+commit, so even an application-only release can need Terraform approval.
+
+If migration files changed since the last successful application deployment (or
+there is no previous deployment), it includes temporary access for your public
+IPv4, runs the merged revision's migrations locally, and removes the access
+through a second Terraform plan/apply. Removing only that temporary rule needs
+no second approval; unexpected changes need review. The SQL connection uses your
+Azure login, never the local development database setting. The migration runner
+skips previously applied files and checks their checksums. New tables may still
+need the Functions identity's [SQL permissions](#sql-access) granted separately.
+
+It then deploys the application and waits for success. A failed step stops the
+release; temporary SQL access cleanup is attempted even if migrations or the
+initial apply fail. Keep this terminal open, avoid concurrent releases, and keep
+`main` unchanged until completion. If cleanup fails or the terminal is killed,
+use `just infra-plan` and `just infra-apply <plan_run_id>` to remove temporary
+access. Schema changes must work with the old application until rollout finishes.
+
+The **Application deployment** workflow can still be dispatched directly with
+`confirm_revision` set to the full approved `main` SHA, but that bypasses Terraform
+and migrations. The backend records `deployed_commit.txt`,
 `/api/health` reports it in `X-Commit-SHA`, and the frontend exposes
 `/deployment.json`. The workflow checks the backend revision before publishing
 the frontend and records both endpoints and the SHA in its summary.

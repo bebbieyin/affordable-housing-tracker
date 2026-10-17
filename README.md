@@ -69,10 +69,18 @@ are optional locally.
 | `just check` | Run backend and frontend quality checks |
 | `just test-sql` | Run SQL integration tests against `housing_test` |
 | `just infra-check` | Validate Terraform and policies without deploying |
-| `just deploy` | Dispatch application deployment for the latest remote `main` |
+| `just infra-plan [operator_ipv4]` | Generate a Terraform plan; optionally allow your IP for migrations |
+| `just infra-apply <plan_run_id>` | Apply a reviewed Terraform plan through GitHub Actions |
+| `just deploy` | Deploy Terraform, changed SQL migrations and the application from remote `main` |
 
 SQL integration tests require `SQL_TEST_CONNECTION_STRING`. Deployment requires
 Azure and GitHub configuration; see the [operations guide](docs/operations.md).
+
+After merging changes into `main`, run `just deploy`. It waits for each workflow,
+shows the Terraform plan for approval when resources change, applies changed SQL
+migrations and removes temporary database access before deploying the app.
+Migrations use your Azure SQL administrator login; the command opens Azure login
+if needed. Keep the terminal open until it finishes.
 
 ## Repository layout
 
