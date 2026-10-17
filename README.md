@@ -61,7 +61,7 @@ are optional locally.
 | `just` | List available commands |
 | `just setup` | Install dependencies |
 | `just local-run` | Start storage, API and frontend together |
-| `just dev` | Start only the frontend |
+| `just dev ui` | Start only the frontend |
 | `just dev-api` | Start only the API |
 | `just dev-storage` | Start only local storage emulation |
 | `just collect` | Refresh listings from all four official portals |

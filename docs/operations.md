@@ -56,11 +56,11 @@ Start each process in a separate terminal, with SQL and storage running first:
 ```bash
 just dev-storage # Azurite, installed by just setup
 just dev-api     # Functions on localhost:7071
-just dev         # Frontend on 127.0.0.1:5173
+just dev ui      # Frontend on 127.0.0.1:5173
 ```
 
 Or start all three with `just local-run`; Ctrl+C stops them together. Starting
-only `just dev` shows an unavailable-listings error, because Vite does not start
+only `just dev ui` shows an unavailable-listings error, because Vite does not start
 the API or database.
 
 Check the backend:
@@ -104,7 +104,7 @@ stay in `dbo.collection_runs` and are not exposed publicly.
 
 ## Frontend dashboard
 
-The dashboard uses React, TypeScript and Vite under `frontend/`. Run `just dev`
+The dashboard uses React, TypeScript and Vite under `frontend/`. Run `just dev ui`
 and open the printed URL (normally http://127.0.0.1:5173). Try searching,
 combining scheme and state filters, opening details, switching to the map view
 and reading the scheme guide. Resize the browser to review the mobile layout.
