@@ -6,7 +6,7 @@ from collections.abc import Mapping
 import requests
 from mssql_python import Connection, Cursor
 
-from telegram_alerts import TELEGRAM_API, TIMEOUT
+from telegram_alerts import send_message
 
 MEANINGFUL_FIELDS = {
     "price_min": "Minimum price (RM)",
@@ -119,13 +119,7 @@ def deliver_project_alert(
                 error = None
                 message_id = None
                 try:
-                    response = requests.post(
-                        f"{TELEGRAM_API}/bot{token}/sendMessage",
-                        json={"chat_id": chat_id, "text": row[0]},
-                        timeout=TIMEOUT,
-                    )
-                    response.raise_for_status()
-                    result = response.json()
+                    result = send_message(token, chat_id, row[0]).json()
                     if result.get("ok"):
                         message_id = result["result"]["message_id"]
                     else:

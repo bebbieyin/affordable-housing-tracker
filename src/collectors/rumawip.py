@@ -4,13 +4,17 @@ import argparse
 import re
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
-from http import HTTPStatus
 from urllib.parse import parse_qs, urljoin, urlsplit
 
 import requests
 from bs4 import BeautifulSoup
 
-from collectors.http import create_session, fetch_page, load_robots
+from collectors.http import (
+    access_stopped,
+    create_session,
+    fetch_page,
+    load_robots,
+)
 from collectors.normalization import (
     explicit_tenure,
     normalize_observation,
@@ -251,23 +255,6 @@ def parse_project(
             expected_completion=completion_date(fields.get("Tarikh Dijangka Siap")),
             latitude=latitude,
             longitude=longitude,
-        )
-    )
-
-
-def access_stopped(error: Exception) -> bool:
-    """Stop requests after robots denial, redirects, access denial or throttling."""
-    return isinstance(error, PermissionError) or (
-        isinstance(error, requests.HTTPError)
-        and error.response is not None
-        and (
-            error.response.is_redirect
-            or error.response.status_code
-            in {
-                HTTPStatus.UNAUTHORIZED,
-                HTTPStatus.FORBIDDEN,
-                HTTPStatus.TOO_MANY_REQUESTS,
-            }
         )
     )
 

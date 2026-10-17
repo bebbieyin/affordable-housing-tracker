@@ -93,3 +93,20 @@ def fetch_page(
         message = "Portal redirected; verify the canonical URL and its robots policy"
         raise requests.HTTPError(message, response=response)
     return response
+
+
+def access_stopped(error: Exception) -> bool:
+    """Stop requests after robots denial, redirects, access denial or throttling."""
+    return isinstance(error, PermissionError) or (
+        isinstance(error, requests.HTTPError)
+        and error.response is not None
+        and (
+            error.response.is_redirect
+            or error.response.status_code
+            in {
+                HTTPStatus.UNAUTHORIZED,
+                HTTPStatus.FORBIDDEN,
+                HTTPStatus.TOO_MANY_REQUESTS,
+            }
+        )
+    )

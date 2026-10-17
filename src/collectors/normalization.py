@@ -4,13 +4,10 @@ import re
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
-from typing import Literal
 from zoneinfo import ZoneInfo
 
-from persistence import ProjectObservation
+from persistence import ApplicationStatus, ProjectObservation, Tenure
 
-ApplicationStatus = Literal["open", "closed", "upcoming", "unknown"]
-Tenure = Literal["freehold", "leasehold"]
 MALAYSIA_TIME = ZoneInfo("Asia/Kuala_Lumpur")
 # ASCII word boundaries: some portal text runs mojibake straight into the word.
 # "Pajakan" alone is not evidence; Selangor's freehold projects use that label too.

@@ -13,6 +13,9 @@ from mssql_python import Connection, Cursor
 
 from project_notifications import queue_project_alert
 
+ApplicationStatus = Literal["open", "closed", "upcoming", "unknown"]
+Tenure = Literal["freehold", "leasehold"]
+
 
 @dataclass(frozen=True, kw_only=True)
 class ProjectObservation:
@@ -26,11 +29,11 @@ class ProjectObservation:
     application_url: str | None = None
     image_url: str | None = None
     developer_name: str | None = None
-    tenure: Literal["freehold", "leasehold"] | None = None
+    tenure: Tenure | None = None
     state: str | None = None
     district: str | None = None
     locality: str | None = None
-    application_status: Literal["open", "closed", "upcoming", "unknown"] = "unknown"
+    application_status: ApplicationStatus = "unknown"
     price_min: Decimal | None = None
     price_max: Decimal | None = None
     size_min_sqft: int | None = None
