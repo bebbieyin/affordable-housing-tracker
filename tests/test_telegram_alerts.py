@@ -140,7 +140,7 @@ def test_delivery_report_failure_does_not_raise(post: Mock) -> None:
 
 
 def test_run_report_combines_source_results_and_delivery_counts(post: Mock) -> None:
-    """A run produces one summary, including failed IDs but no project copies."""
+    """Collection errors follow the summary, grouped by source."""
     report = telegram_alerts.RunReport()
     send_collection_alert("pr1ma", "success", [], report=report)
     send_collection_alert("rumawip", "partial", ["Detail missing"], report=report)
@@ -153,8 +153,8 @@ def test_run_report_combines_source_results_and_delivery_counts(post: Mock) -> N
 
     telegram_alerts.send_run_report(report)
 
-    post.assert_called_once()
-    body = post.call_args.kwargs["json"]
+    assert post.call_count == 2  # noqa: PLR2004 - summary followed by error details
+    body = post.call_args_list[0].kwargs["json"]
     assert body["text"] == (
         "🕒 Time: 2026-10-17 09:00:00 MYT (UTC+08:00)\n"
         "📋 Daily developer summary\n\n"
@@ -173,6 +173,27 @@ def test_run_report_combines_source_results_and_delivery_counts(post: Mock) -> N
     ]
     assert bold_values == ["pr1ma", "rumawip", "residensi_madani", "8"]
     assert all(entity["type"] == "bold" for entity in body["entities"])
+    details = post.call_args_list[1].kwargs["json"]
+    assert details["chat_id"] == body["chat_id"]
+    assert details["text"] == (
+        "🕒 Time: 2026-10-17 09:00:00 MYT (UTC+08:00)\n"
+        "🔎 Collection error details\n\n"
+        "rumawip\nDetail missing\n\nresidensi_madani\nTimeout"
+    )
+
+
+def test_run_report_includes_all_errors_and_multiline_details(post: Mock) -> None:
+    """Multiple errors from one source keep their details in the follow-up."""
+    report = telegram_alerts.RunReport(
+        collections=[("pr1ma", "partial", ["Project A: 404\nURL: /a", "Timeout"])]
+    )
+
+    telegram_alerts.send_run_report(report)
+
+    assert post.call_count == 2  # noqa: PLR2004
+    assert post.call_args.kwargs["json"]["text"].endswith(
+        "pr1ma\nProject A: 404\nURL: /a\nTimeout"
+    )
 
 
 def test_run_report_without_deliveries(post: Mock) -> None:

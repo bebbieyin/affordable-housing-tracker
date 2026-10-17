@@ -22,6 +22,7 @@ export type Project = {
   expected_completion: string | null;
   latitude: number | null;
   longitude: number | null;
+  first_seen: string;
   last_seen: string;
 };
 
@@ -40,6 +41,13 @@ export type DashboardSnapshot = {
 };
 
 export type ProjectViewState = "loading" | "error" | "stale" | "empty" | "results";
+
+export function isNewProject(project: Project, now = Date.now()): boolean {
+  const firstSeen = new Date(project.first_seen).getTime();
+  const age = now - firstSeen;
+  return firstSeen >= Date.parse("2026-10-18T00:00:00+08:00")
+    && age >= 0 && age < 30 * 24 * 60 * 60 * 1000;
+}
 
 export function getProjectViewState(
   loading: boolean,

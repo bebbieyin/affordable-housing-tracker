@@ -14,6 +14,7 @@ import {
   formatStatus,
   formatTenure,
   formatUnits,
+  isNewProject,
   latestCheckedAt,
   locatedProjects,
   mapLinkUrl,
@@ -62,6 +63,9 @@ function ProjectCard({
       </div>
       <div className="card-body">
         <span className="scheme-label">{formatScheme(project.scheme)}</span>
+        {isNewProject(project) && (
+          <span className="new-label" title="Added to this tracker within the past 30 days">New</span>
+        )}
         <h3>{project.name}</h3>
         <p className="location">
           ⌖ {formatArea(project)}
@@ -117,6 +121,9 @@ function ProjectDetails({
       )}
       <div className="detail-content">
         <span className="scheme-label">{formatScheme(project.scheme)}</span>
+        {isNewProject(project) && (
+          <span className="new-label" title="Added to this tracker within the past 30 days">New</span>
+        )}
         <h2 id="detail-title">{project.name}</h2>
         <p>
           {formatArea(project)}

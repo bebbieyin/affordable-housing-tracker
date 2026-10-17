@@ -406,7 +406,9 @@ subscriptions are not implemented.
   source results and error counts, project-alert delivery totals, and failed
   notification IDs. Source names and notification IDs are bold; the timestamp
   uses Malaysia time. It does not copy individual project messages into the logs.
-  Manual full collections also send one summary per run; standalone source
+  When collection errors are recorded, a separate message follows the summary
+  with the actual errors grouped by source. Successful runs send no error message.
+  Manual full collections use the same summary and error messages; standalone source
   commands still report their individual source result. Logs-bot failures do not
   stop collection or delivery. Telegram summaries are capped at 4,096 characters;
   full errors and delivery results remain in SQL.

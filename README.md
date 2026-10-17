@@ -30,16 +30,16 @@ Missing details stay unknown; projects without coordinates still appear in the l
 
 ## Local flow
 
-Start the local services:
-
-```bash
-just local-run
-```
-
-In another terminal, apply migrations, then collect listings:
+Apply migrations, then start the local services:
 
 ```bash
 just db-migrate
+just local-run
+```
+
+In another terminal, collect listings:
+
+```bash
 just collect
 ```
 
