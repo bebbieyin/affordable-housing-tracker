@@ -7,6 +7,7 @@ from unittest.mock import Mock
 
 import azure.functions as func
 import pytest
+from azure.core.exceptions import ResourceNotFoundError, ServiceRequestError
 from mssql_python import OperationalError
 
 import function_app
@@ -54,6 +55,7 @@ def test_health_trigger_registration() -> None:
         "filters",
         "project_history",
         "sources",
+        "snapshot",
         "daily_collection",
     }
     health_function = next(f for f in functions if f.get_function_name() == "health")
@@ -61,6 +63,42 @@ def test_health_trigger_registration() -> None:
     assert trigger["route"] == "health"
     assert trigger["methods"] == ["GET"]
     assert trigger["authLevel"] == "ANONYMOUS"
+
+
+def test_snapshot_does_not_connect_to_sql(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A new visitor receives persisted listings even when SQL cannot connect."""
+    body = b'{"generated_at":"2026-10-17T01:00:00Z","projects":[],"sources":[]}'
+    monkeypatch.setattr(function_app, "read_snapshot", Mock(return_value=body))
+    sql = Mock(side_effect=AssertionError("Visitor must not wake SQL"))
+    monkeypatch.setattr(function_app, "connect_database", sql)
+
+    response = function_app.snapshot(
+        func.HttpRequest(method="GET", url="http://localhost/api/snapshot", body=b"")
+    )
+
+    assert response.status_code == HTTPStatus.OK
+    assert response.get_body() == body
+    assert response.headers["Cache-Control"] == "public, max-age=60"
+    sql.assert_not_called()
+
+
+@pytest.mark.parametrize("failure", [ResourceNotFoundError, ServiceRequestError])
+def test_snapshot_unavailable_is_not_an_empty_list(
+    monkeypatch: pytest.MonkeyPatch, failure: type[Exception]
+) -> None:
+    """An unseeded blob or storage outage gives a safe, noncached 503."""
+    monkeypatch.setattr(
+        function_app, "read_snapshot", Mock(side_effect=failure("private details"))
+    )
+    sql = Mock(side_effect=AssertionError("No SQL fallback"))
+    monkeypatch.setattr(function_app, "connect_database", sql)
+    response = function_app.snapshot(
+        func.HttpRequest(method="GET", url="http://localhost/api/snapshot", body=b"")
+    )
+    assert response.status_code == HTTPStatus.SERVICE_UNAVAILABLE
+    assert b"private" not in response.get_body()
+    assert response.headers["Cache-Control"] == "no-store"
+    sql.assert_not_called()
 
 
 def test_daily_collection_schedule() -> None:

@@ -21,6 +21,7 @@ class RunReport:
 
     collections: list[tuple[str, str, list[str]]] = field(default_factory=list)
     deliveries: list[tuple[int, str | None]] = field(default_factory=list)
+    snapshot_error: str | None = None
 
 
 def send_message(
@@ -92,6 +93,8 @@ def send_run_report(report: RunReport) -> None:
         text += prefix + source + "\n"
         if errors:
             text += f"🔎 Errors recorded: {len(errors)}\n"
+    if report.snapshot_error:
+        text += f"\n❌ Listings snapshot update failed: {report.snapshot_error}\n"
     failed = [(identifier, error) for identifier, error in report.deliveries if error]
     delivered = len(report.deliveries) - len(failed)
     text += f"\n📨 Project alerts: {delivered} delivered, {len(failed)} failed"

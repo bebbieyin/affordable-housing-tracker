@@ -3,11 +3,14 @@
 import hashlib
 import logging
 import os
+import re
+import time
 from pathlib import Path
 
-from mssql_python import Connection, connect
+from mssql_python import Connection, Error, connect
 
 MIGRATIONS = Path(__file__).with_name("migrations")
+SQL_RESUME_RETRIES = 6
 logger = logging.getLogger(__name__)
 
 
@@ -22,10 +25,23 @@ def connect_database() -> Connection:
             "Authentication=ActiveDirectoryMSI;"
             f"UID={os.environ['AZURE_CLIENT_ID']};"
         )
-    logger.info("Opening SQL connection")
-    connection = connect(connection_string, timeout=15)
-    logger.info("SQL connection established")
-    return connection
+    attempt = 0
+    while True:
+        logger.info("Opening SQL connection")
+        try:
+            connection = connect(connection_string, timeout=15)
+        except Error as error:
+            # Azure SQL rejects the first connection while an auto-paused DB resumes.
+            if attempt == SQL_RESUME_RETRIES or not re.search(
+                r"\b40613\b", error.ddbc_error
+            ):
+                raise
+            attempt += 1
+            logger.info("SQL database is resuming; retrying in 10 seconds")
+            time.sleep(10)
+        else:
+            logger.info("SQL connection established")
+            return connection
 
 
 def apply_migrations(connection: Connection) -> None:

@@ -33,6 +33,12 @@ export type SourceHealth = {
   finished_at: string | null;
 };
 
+export type DashboardSnapshot = {
+  generated_at: string;
+  projects: Project[];
+  sources: SourceHealth[];
+};
+
 export type ProjectViewState = "loading" | "error" | "stale" | "empty" | "results";
 
 export function getProjectViewState(
@@ -42,19 +48,14 @@ export function getProjectViewState(
   matchingProjects: number,
 ): ProjectViewState {
   if (loading) return "loading";
-  if (error) return hasPreviouslyLoadedProjects ? "stale" : "error";
+  if (error && !hasPreviouslyLoadedProjects) return "error";
+  if (error && matchingProjects > 0) return "stale";
   return matchingProjects > 0 ? "results" : "empty";
 }
 
-export async function fetchProjects(apiUrl: string, signal: AbortSignal): Promise<Project[]> {
-  const response = await fetch(`${apiUrl.replace(/\/$/, "")}/projects`, { signal });
+export async function fetchSnapshot(apiUrl: string, signal: AbortSignal): Promise<DashboardSnapshot> {
+  const response = await fetch(`${apiUrl.replace(/\/$/, "")}/snapshot`, { signal });
   if (!response.ok) throw new Error("Listings are temporarily unavailable. Please try again.");
-  return response.json();
-}
-
-export async function fetchSourceHealth(apiUrl: string, signal: AbortSignal): Promise<SourceHealth[]> {
-  const response = await fetch(`${apiUrl.replace(/\/$/, "")}/sources`, { signal });
-  if (!response.ok) throw new Error("Source check status is temporarily unavailable.");
   return response.json();
 }
 

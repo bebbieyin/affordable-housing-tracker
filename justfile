@@ -77,6 +77,14 @@ test:
 collect:
     PYTHONPATH=src uv run --frozen python -m collectors "$(git rev-parse HEAD)"
 
+# Trigger the deployed collector using your Azure login (does not wait for completion).
+collect-prod:
+    uv run --frozen python -m scripts.collect_prod
+
+# Seed or rebuild the dashboard snapshot without collecting from portals.
+snapshot-publish:
+    PYTHONPATH=src uv run --frozen python -m snapshots
+
 # Run integration tests against a dedicated local housing_test SQL database.
 test-sql:
     test -n "$SQL_TEST_CONNECTION_STRING"

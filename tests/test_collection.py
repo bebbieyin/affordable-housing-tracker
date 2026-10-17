@@ -23,6 +23,14 @@ COMMIT_SHA = "b" * 40
 SOURCES = ["rumah_selangorku", "rumawip", "pr1ma", "residensi_madani"]
 
 
+@pytest.fixture(autouse=True)
+def no_live_snapshot(monkeypatch: pytest.MonkeyPatch) -> Mock:
+    """Collection parser tests must not publish to real storage."""
+    publish = Mock()
+    monkeypatch.setattr(collection, "publish_snapshot", publish)
+    return publish
+
+
 def fixture(source: str, name: str) -> str:
     """Read a saved public portal fixture."""
     return FIXTURES.joinpath(source, name + ".html").read_text()

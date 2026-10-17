@@ -82,17 +82,60 @@ This URL is public; never put SQL credentials, Function keys or Telegram tokens 
 
 ## HTTP API
 
-The API in `src/function_app.py` (Python v2 decorator model) reads stored SQL data
-only and never runs collectors. A database outage returns 503, not an empty list.
+The API in `src/function_app.py` (Python v2 decorator model) never runs collectors.
+The dashboard uses `GET /api/snapshot`, which reads a private Blob Storage file
+without connecting to SQL. The other data endpoints still read SQL; a database
+outage returns 503, not an empty list.
+SQL connection error 40613 (database resuming) is retried up to six times, ten
+seconds apart, with a 15-second timeout per attempt. A failed dashboard refresh
+keeps previously loaded listings visible.
 
 | Endpoint | Returns |
 | --- | --- |
 | `GET /api/health` | Liveness; the `X-Commit-SHA` header reports the deployed commit |
+| `GET /api/snapshot` | `{generated_at, projects, sources}`; confirmed-open projects and source outcomes from the last publication; no SQL access |
 | `GET /api/projects` | Confirmed-open projects. Optional `scheme`, `area` (state, district or locality) and `search` (name or area) combine |
 | `GET /api/projects/{project_id}` | One stored project, whatever its status; 404 if unknown |
 | `GET /api/projects/{project_id}/history` | Stored changes in observation order; 404 if unknown |
 | `GET /api/filters` | Distinct stored schemes and area values |
 | `GET /api/sources` | Latest collection run per source |
+
+### Dashboard snapshot
+
+After collection persists its results, it replaces `snapshots/listings.json` in
+the existing Functions storage account. The container stays private and uses the
+existing Functions managed identity and network rules. No additional storage
+account or cache service is provisioned. Blob storage and read/write operations
+have usage charges; Functions and transfer charges still apply as applicable.
+
+Partial collections publish the current stored listings, preserving older facts
+and `last_seen` for projects that could not be checked. If every source fails,
+the previous snapshot is left untouched. Failed SQL reads or uploads do not delete
+the previous blob. Publication failures are logged and included in the operator's
+run report; project alert delivery still proceeds.
+
+`generated_at` is the publication time, not a successful check time for every
+listing. Project `last_seen` values remain the source of truth. The dashboard warns
+about incomplete source checks and snapshots older than 36 hours. Successful HTTP
+responses allow 60 seconds of browser caching, so a new publication may take up
+to one extra minute to appear. A missing snapshot or storage failure returns a
+noncached 503 without falling back to SQL or showing an empty result.
+
+For local development, start `just dev-storage` before `just collect`. Snapshot
+commands use Azurite by default, or the shell's `AzureWebJobsStorage` connection
+string when supplied. If SQL already has listings, `just snapshot-publish` seeds
+or rebuilds the local snapshot without scraping any portal.
+
+Deploy Terraform before the application so the private container exists. The
+first collection after deployment seeds the production snapshot; until then the
+snapshot endpoint returns 503. To seed immediately, run the existing
+`daily_collection` function once with `just collect-prod`, rather than waiting
+for the next scheduled 09:00 MYT collection. Later application deployments
+retain the blob. Existing SQL-backed API consumers are unaffected.
+
+The optional storage integration test runs against a dedicated Azurite instance:
+set `SNAPSHOT_TEST_CONNECTION_STRING`, then run
+`uv run --frozen --group test pytest tests/test_snapshots.py`.
 
 Each project's `last_seen` is its last successful observation. Calculate
 observation age from it, not from the source's latest run, which may have failed.
@@ -172,6 +215,30 @@ Run from a clean checkout so the recorded SHA identifies the collector code:
 ```bash
 just collect
 ```
+
+To trigger the deployed production collector from your terminal:
+
+```bash
+just collect-prod
+```
+
+Requires authenticated GitHub CLI (`gh auth login`) and Azure CLI. It uses the
+same `.azure/cli` login profile as `just deploy`, opening `az login` if necessary.
+Your Azure identity needs permission to read the Function App's host keys. The
+app name, API URL, and subscription come from the existing GitHub repository
+variables. The master key stays in memory and is sent only as an HTTPS header.
+The command runs deployed code, not your local checkout, and sends one request
+without retries. “Accepted” means the run was submitted; check the operator's
+Telegram summary or Azure function logs to confirm completion. It also refreshes
+the dashboard snapshot once the snapshot changes are deployed. The normal
+09:00 MYT schedule is unchanged.
+
+To test the trigger locally without calling production, start
+`postman simulation run postman/simulations/collection.sim.yaml --port 4901`
+in another terminal, then run
+`COLLECT_PROD_TEST_API_URL=http://127.0.0.1:4901/functions/api uv run --frozen --group test pytest tests/test_collect_prod.py`.
+This uses the saved mock of Azure's documented trigger contract and fake CLI
+outputs; it does not verify your live Azure permissions.
 
 This runs all four sources in turn, prints a stored run ID per source and then
 delivers pending alerts. To run one source:

@@ -71,6 +71,14 @@ run "cost_and_access_controls" {
 
   assert {
     condition = (
+      azapi_resource.snapshot_container.name == "snapshots" &&
+      azapi_resource.snapshot_container.body.properties.publicAccess == "None"
+    )
+    error_message = "The snapshot container must not allow public blob access."
+  }
+
+  assert {
+    condition = (
       azapi_resource.database.body.properties.useFreeLimit &&
       azapi_resource.database.body.properties.freeLimitExhaustionBehavior == "AutoPause" &&
       azapi_resource.database.body.properties.requestedBackupStorageRedundancy == "Local"

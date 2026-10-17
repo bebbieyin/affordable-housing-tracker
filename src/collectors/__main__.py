@@ -2,14 +2,19 @@
 
 import argparse
 import json
+import logging
 
-from mssql_python import Connection
+from azure.core.exceptions import AzureError
+from mssql_python import Connection, Error
 
 from collectors import pr1ma, residensi_madani, rumah_selangorku, rumawip
 from collectors.runner import run_collections
 from database import connect_database
 from project_notifications import deliver_project_alerts
+from snapshots import publish_snapshot
 from telegram_alerts import RunReport, send_run_report
+
+logger = logging.getLogger(__name__)
 
 
 def collect_all(connection: Connection, commit_sha: str) -> dict[str, str]:
@@ -26,6 +31,12 @@ def collect_all(connection: Connection, commit_sha: str) -> dict[str, str]:
         commit_sha,
         report=report,
     )
+    if any(status != "failed" for _, status, _ in report.collections):
+        try:
+            publish_snapshot(connection)
+        except (AzureError, Error, KeyError) as error:
+            report.snapshot_error = type(error).__name__
+            logger.error("Listings snapshot publication failed")  # noqa: TRY400 - omit credentials
     deliver_project_alerts(connection, report=report)
     send_run_report(report)
     return run_ids

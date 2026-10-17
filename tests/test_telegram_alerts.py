@@ -212,6 +212,7 @@ def test_full_collection_sends_only_one_developer_message(
     post: Mock, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Daily orchestration combines all four sources and actual delivery outcomes."""
+    monkeypatch.setattr(collection, "publish_snapshot", Mock())
     monkeypatch.setenv("TELEGRAM_SUBSCRIBER_BOT_TOKEN", "subscriber-token")
     monkeypatch.setenv("TELEGRAM_SUBSCRIBER_CHAT_ID", "subscriber-channel")
     for module in (
