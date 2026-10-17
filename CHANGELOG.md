@@ -1,3 +1,20 @@
+# [1.13.0](https://github.com/bebbieyin/affordable-housing-tracker/compare/v1.12.4...v1.13.0) (2026-10-17)
+
+
+### Features
+
+* CU-z8tj1hgy37 - refine telegram alerts and a new label ([9d7d745](https://github.com/bebbieyin/affordable-housing-tracker/commit/9d7d7455063ffcb2c5bda8fda3eba9a140b5c53e))
+* CU-z8tj1hmt46 - serve dashboard snapshots and add production collection command ([e0bdad6](https://github.com/bebbieyin/affordable-housing-tracker/commit/e0bdad6ea1bce3547744322a5ba5d3a37b934fec))
+* CU-z8tj1hmt46 report collection success and subscriber deliveries ([ddd8198](https://github.com/bebbieyin/affordable-housing-tracker/commit/ddd8198fe7124d8d342cfc93f60d3dadb0423967))
+* format subscriber alerts and link to Rumah Watch ([57031bd](https://github.com/bebbieyin/affordable-housing-tracker/commit/57031bd35f0e0a720137e7b57ee02b201bef7bb7))
+
+
+### Performance Improvements
+
+* CU-z8tj1hmt46 - delete logs more than 6 months ([e89ac5f](https://github.com/bebbieyin/affordable-housing-tracker/commit/e89ac5f17e9d4d696a3b8db4328bf5f2fdf8938e))
+* CU-z8tj1hmt46 - improve telegram message format ([efc32ce](https://github.com/bebbieyin/affordable-housing-tracker/commit/efc32ce84de84677f3ff91c73d642209d64ed8cb))
+* CU-z8tj1hmt46 - just deploy for entire deployment process ([82c9fde](https://github.com/bebbieyin/affordable-housing-tracker/commit/82c9fde11a7909f3b0159730cfb60feef38f55cb))
+
 ## [1.12.4](https://github.com/bebbieyin/affordable-housing-tracker/compare/v1.12.3...v1.12.4) (2026-10-16)
 
 
