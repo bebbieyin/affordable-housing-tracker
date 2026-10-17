@@ -10,6 +10,13 @@ setup:
     uv sync --frozen --all-groups
     pnpm install --frozen-lockfile
 
+# Deploy the latest main commit through GitHub Actions.
+deploy:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    revision=$(gh api repos/{owner}/{repo}/commits/main --jq .sha)
+    gh workflow run application-deploy.yml --ref main -f confirm_revision="$revision"
+
 # Run all quality checks.
 check: lint security test frontend-check
 
