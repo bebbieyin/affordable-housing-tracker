@@ -23,7 +23,6 @@ from listings import (
     get_project,
     get_project_history,
     list_filters,
-    list_projects,
     search_projects,
 )
 from persistence import ProjectObservation, persist_collection, utc_timestamp
@@ -303,7 +302,7 @@ def test_listing_filters_and_filter_values_use_persisted_records(
         database, scheme="pr1ma", area="Shah", search="Shah Alam"
     )
     assert [project["name"] for project in matching] == ["Residensi Shah Alam"]
-    assert [project["name"] for project in list_projects(database)] == [
+    assert [project["name"] for project in search_projects(database)] == [
         "Projek Rumah Contoh",
         "Residensi Shah Alam",
     ]
@@ -350,7 +349,7 @@ def test_failed_collection_keeps_listing_and_successful_check_age(
         listing["last_seen"]
         == utc_timestamp(CHECKED_AT).replace(tzinfo=UTC).isoformat()
     )
-    assert len(list_projects(database)) == 1
+    assert len(search_projects(database)) == 1
 
 
 def test_failed_write_rolls_back_the_entire_run(database: Connection) -> None:
@@ -540,7 +539,7 @@ def test_public_listings(database: Connection) -> None:
             ),
         ],
     )
-    projects = list_projects(database)
+    projects = search_projects(database)
     assert [project["application_status"] for project in projects] == ["open"]
     project = projects[0]
     assert project["application_status"] == "open"
@@ -552,7 +551,7 @@ def test_public_listings(database: Connection) -> None:
     assert get_project(database, project["project_id"]) == project
     assert get_project(database, -1) is None
     save_run(database, [observation(application_status="closed")])
-    assert list_projects(database) == []
+    assert search_projects(database) == []
     assert (
         get_project(database, project["project_id"])["application_status"] == "closed"
     )
@@ -607,8 +606,8 @@ def test_rumawip_identity_rechecks_and_failures(
         )
         == rows
     )
-    assert len(list_projects(database)) == 1
-    assert list_projects(database)[0]["locality"] == "Kepong"
+    assert len(search_projects(database)) == 1
+    assert search_projects(database)[0]["locality"] == "Kepong"
     assert fetch_rows(
         database,
         "SELECT status, observed_count FROM dbo.collection_runs "
@@ -645,7 +644,7 @@ def test_pr1ma_rechecks_and_failed_collection(database: Connection) -> None:
         status="success",
         commit_sha=COMMIT_SHA,
     )
-    assert len(list_projects(database)) == 1
+    assert len(search_projects(database)) == 1
     assert not fetch_rows(database, "SELECT history_id FROM dbo.project_history")
     rows = fetch_rows(
         database,
@@ -685,7 +684,7 @@ def test_madani_rechecks_and_failure_preserve_observations(
             status="success",
             commit_sha=COMMIT_SHA,
         )
-    assert len(list_projects(database)) == 1
+    assert len(search_projects(database)) == 1
     assert not fetch_rows(database, "SELECT history_id FROM dbo.project_history")
     rows = fetch_rows(
         database,
@@ -841,7 +840,7 @@ def test_developer_is_stored_returned_and_changes_preserve_history(
     )
     save_run(database, [updated])
     save_run(database, [updated])
-    projects = list_projects(database)
+    projects = search_projects(database)
     assert projects[0]["developer_name"] == "Official Developer Sdn Bhd"
     project_id = projects[0]["project_id"]
     assert (
@@ -861,12 +860,12 @@ def test_tenure_is_stored_returned_and_changes_preserve_history(
 ) -> None:
     """Tenure stays null until stated, and only the two official values are stored."""
     save_run(database, [observation()])
-    assert list_projects(database)[0]["tenure"] is None
+    assert search_projects(database)[0]["tenure"] is None
     later = CHECKED_AT + timedelta(days=1)
     updated = observation(observed_at=later, tenure="leasehold")
     save_run(database, [updated])
     save_run(database, [updated])
-    projects = list_projects(database)
+    projects = search_projects(database)
     assert projects[0]["tenure"] == "leasehold"
     project_id = projects[0]["project_id"]
     assert get_project(database, project_id)["tenure"] == "leasehold"
@@ -884,7 +883,7 @@ def test_sizes_and_unit_counts_are_stored_and_changes_preserve_history(
     """Whole-number sizes and unit counts round-trip; missing counts stay null."""
     counts = {"size_min_sqft": 850, "size_max_sqft": 900, "units_total": 50}
     save_run(database, [observation(**counts, units_available=49)])
-    project = list_projects(database)[0]
+    project = search_projects(database)[0]
     assert {name: project[name] for name in counts} == counts
     assert project["units_available"] == 49  # noqa: PLR2004
     later = CHECKED_AT + timedelta(days=1)
@@ -902,7 +901,7 @@ def test_expected_completion_is_stored_and_changes_preserve_history(
 ) -> None:
     """The completion date round-trips as a date; a revised date keeps history."""
     save_run(database, [observation()])
-    project = list_projects(database)[0]
+    project = search_projects(database)[0]
     assert project["expected_completion"] is None
     save_run(database, [observation(expected_completion=date(2029, 12, 31))])
     later = CHECKED_AT + timedelta(days=1)
@@ -973,7 +972,7 @@ def test_partial_baseline_and_failed_scrapes_create_no_false_alerts(
         fetch_rows(database, "SELECT notification_id FROM dbo.project_notifications")
         == []
     )
-    assert len(list_projects(database)) == 2  # noqa: PLR2004
+    assert len(search_projects(database)) == 2  # noqa: PLR2004
 
 
 def test_delivery_failures_retry_without_resending_success(

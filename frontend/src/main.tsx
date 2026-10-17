@@ -20,15 +20,15 @@ import {
   mapLinkUrl,
   mapUrl,
 } from "./projects";
-import type { Project, SourceHealth } from "./projects";
+import type { Project } from "./projects";
 import "./style.css";
 
 // The map library is large, so it loads only when the map view opens.
 const ProjectMap = lazy(() => import("./ProjectMap"));
 
-function Building({ style }: { style: string }) {
+function Building() {
   return (
-    <div className={`building-art ${style}`} aria-hidden="true">
+    <div className="building-art sage" aria-hidden="true">
       <div className="sun" />
       <div className="cloud" />
       <div className="tower tower-one" />
@@ -54,7 +54,7 @@ function ProjectCard({
         {project.image_url ? (
           <img className="card-image" src={project.image_url} alt="" loading="lazy" />
         ) : (
-          <Building style="sage" />
+          <Building />
         )}
         <span className="open-label">
           <span />
@@ -114,7 +114,7 @@ function ProjectDetails({
       {project.image_url ? (
         <img className="detail-image" src={project.image_url} alt="" />
       ) : (
-        <Building style="sage" />
+        <Building />
       )}
       <div className="detail-content">
         <span className="scheme-label">{formatScheme(project.scheme)}</span>
@@ -213,7 +213,6 @@ function App() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [sourceHealth, setSourceHealth] = useState<SourceHealth[]>([]);
   const [sourceHealthError, setSourceHealthError] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -231,7 +230,6 @@ function App() {
         if (!controller.signal.aborted) setLoading(false);
       });
     fetchSourceHealth(apiUrl, controller.signal)
-      .then(setSourceHealth)
       .catch(() => {
         if (!controller.signal.aborted) setSourceHealthError(true);
       });
@@ -282,99 +280,143 @@ function App() {
       </header>
       <main>
         {page === "homes" ? (
-          <>
-            <section className="browse-section" aria-labelledby="browse-title">
-              <div className="section-title">
-                <h1 id="browse-title">Find an affordable home</h1>
-                <p>Browse affordable housing projects in Klang Valley.</p>
-              </div>
-              <div className="filters">
-                <label className="search-label">
-                  <span className="field-title">Search projects</span>
-                  <div className="search-input">
-                    <span aria-hidden="true">⌕</span>
-                    <input
-                      value={query}
-                      onChange={(event) => setQuery(event.target.value)}
-                      placeholder="Project name or area"
-                    />
-                  </div>
-                </label>
-                <label>
-                  <span className="field-title">Housing scheme</span>
-                  <select
-                    value={scheme}
-                    onChange={(event) => setScheme(event.target.value)}
-                  >
-                    <option value="">All schemes</option>
-                    {availableSchemes.map((item) => (
-                      <option key={item}>{item}</option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  <span className="field-title">State</span>
-                  <select value={state} onChange={(event) => setState(event.target.value)}>
-                    <option value="">All states</option>
-                    {availableStates.map((item) => (
-                      <option key={item} value={item}>{formatAreaLabel(item)}</option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  <span className="field-title">Area</span>
-                  <select
-                    value={area}
-                    onChange={(event) => setArea(event.target.value)}
-                  >
-                    <option value="">All areas</option>
-                    {availableAreas.map((item) => (
-                      <option key={item} value={item}>{formatAreaLabel(item)}</option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-              <div className="results-toolbar">
-                <p aria-live="polite">
-                  {projectViewState === "loading" ? "Checking stored listings…" : projectViewState === "error" ? "Listings unavailable" : (
-                    <>
-                      <strong>{results.length}</strong> matching {results.length === 1 ? "home" : "homes"}
-                      {lastUpdated && (
-                        <span> · Last updated: {formatCheckedAt(lastUpdated)}</span>
-                      )}
-                    </>
-                  )}
-
-                </p>
-                <div className="view-switch" aria-label="Results view">
-                  <button
-                    aria-pressed={view === "list"}
-                    onClick={() => setView("list")}
-                  >
-                    ▦ List
-                  </button>
-                  <button
-                    aria-pressed={view === "map"}
-                    onClick={() => setView("map")}
-                  >
-                    ⌖ Map
-                  </button>
+          <section className="browse-section" aria-labelledby="browse-title">
+            <div className="section-title">
+              <h1 id="browse-title">Find an affordable home</h1>
+              <p>Browse affordable housing projects in Klang Valley.</p>
+            </div>
+            <div className="filters">
+              <label className="search-label">
+                <span className="field-title">Search projects</span>
+                <div className="search-input">
+                  <span aria-hidden="true">⌕</span>
+                  <input
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    placeholder="Project name or area"
+                  />
                 </div>
-              </div>
-              {projectViewState === "stale" && (
-                <p className="source-warning" role="status">
-                  Showing previously loaded listings because the latest refresh failed. Their check times show when each was last confirmed.
-                  <button className="inline-retry" onClick={() => setAttempt(attempt + 1)}>Try again</button>
-                </p>
-              )}
-              {sourceHealthError && !loading && !error && (
-                <p className="source-warning" role="status">
-                  Listing check status is unavailable. Listings still show their last successful check time.
-                </p>
-              )}
-              {(query || scheme || area || state) && (
+              </label>
+              <label>
+                <span className="field-title">Housing scheme</span>
+                <select
+                  value={scheme}
+                  onChange={(event) => setScheme(event.target.value)}
+                >
+                  <option value="">All schemes</option>
+                  {availableSchemes.map((item) => (
+                    <option key={item}>{item}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span className="field-title">State</span>
+                <select value={state} onChange={(event) => setState(event.target.value)}>
+                  <option value="">All states</option>
+                  {availableStates.map((item) => (
+                    <option key={item} value={item}>{item}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span className="field-title">Area</span>
+                <select
+                  value={area}
+                  onChange={(event) => setArea(event.target.value)}
+                >
+                  <option value="">All areas</option>
+                  {availableAreas.map((item) => (
+                    <option key={item} value={item}>{formatAreaLabel(item)}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <div className="results-toolbar">
+              <p aria-live="polite">
+                {projectViewState === "loading" ? "Checking stored listings…" : projectViewState === "error" ? "Listings unavailable" : (
+                  <>
+                    <strong>{results.length}</strong> matching {results.length === 1 ? "home" : "homes"}
+                    {lastUpdated && (
+                      <span> · Last updated: {formatCheckedAt(lastUpdated)}</span>
+                    )}
+                  </>
+                )}
+
+              </p>
+              <div className="view-switch" aria-label="Results view">
                 <button
-                  className="clear-button"
+                  aria-pressed={view === "list"}
+                  onClick={() => setView("list")}
+                >
+                  ▦ List
+                </button>
+                <button
+                  aria-pressed={view === "map"}
+                  onClick={() => setView("map")}
+                >
+                  ⌖ Map
+                </button>
+              </div>
+            </div>
+            {projectViewState === "stale" && (
+              <p className="source-warning" role="status">
+                Showing previously loaded listings because the latest refresh failed. Their check times show when each was last confirmed.
+                <button className="inline-retry" onClick={() => setAttempt(attempt + 1)}>Try again</button>
+              </p>
+            )}
+            {sourceHealthError && !loading && !error && (
+              <p className="source-warning" role="status">
+                Listing check status is unavailable. Listings still show their last successful check time.
+              </p>
+            )}
+            {(query || scheme || area || state) && (
+              <button
+                className="clear-button"
+                onClick={() => {
+                  setQuery("");
+                  setScheme("");
+                  setArea("");
+                  setState("");
+                }}
+              >
+                Clear filters ✕
+              </button>
+            )}
+            {view === "map" && !loading && !error && (
+              <section className="map-preview" aria-label="Project map">
+                <Suspense fallback={<div className="project-map" role="status">Loading map…</div>}>
+                  <ProjectMap projects={mappedResults} onSelect={setSelected} />
+                </Suspense>
+                <p>
+                  {results.length} matching {results.length === 1 ? "home" : "homes"} below · {mappedResults.length} with an official location on the map · Select a pin for details.
+                </p>
+              </section>
+            )}
+            {projectViewState === "loading" ? (
+              <div className="empty-state" role="status">Loading housing projects…</div>
+            ) : projectViewState === "error" ? (
+              <div className="empty-state" role="alert">
+                <h3>Unable to load homes</h3>
+                <p>{error}</p>
+                <button className="primary-button" onClick={() => setAttempt(attempt + 1)}>Try again</button>
+              </div>
+            ) : projectViewState === "results" ? (
+              <div className="project-grid">
+                {results.map((project) => (
+                  <ProjectCard
+                    key={project.project_id}
+                    project={project}
+                    onSelect={setSelected}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="empty-state">
+                <span>⌕</span>
+                <h3>No confirmed open homes match your search</h3>
+                <p>Try different filters or check back after the next collection.</p>
+                <button
+                  className="primary-button"
                   onClick={() => {
                     setQuery("");
                     setScheme("");
@@ -382,57 +424,11 @@ function App() {
                     setState("");
                   }}
                 >
-                  Clear filters ✕
+                  Clear filters
                 </button>
-              )}
-              {view === "map" && !loading && !error && (
-                <section className="map-preview" aria-label="Project map">
-                  <Suspense fallback={<div className="project-map" role="status">Loading map…</div>}>
-                    <ProjectMap projects={mappedResults} onSelect={setSelected} />
-                  </Suspense>
-                  <p>
-                    {results.length} matching {results.length === 1 ? "home" : "homes"} below · {mappedResults.length} with an official location on the map · Select a pin for details.
-                  </p>
-                </section>
-              )}
-              {projectViewState === "loading" ? (
-                <div className="empty-state" role="status">Loading housing projects…</div>
-              ) : projectViewState === "error" ? (
-                <div className="empty-state" role="alert">
-                  <h3>Unable to load homes</h3>
-                  <p>{error}</p>
-                  <button className="primary-button" onClick={() => setAttempt(attempt + 1)}>Try again</button>
-                </div>
-              ) : projectViewState === "results" ? (
-                <div className="project-grid">
-                  {results.map((project) => (
-                    <ProjectCard
-                      key={project.project_id}
-                      project={project}
-                      onSelect={setSelected}
-                    />
-                  ))}
-                </div>
-              ) : (
-                <div className="empty-state">
-                  <span>⌕</span>
-                  <h3>No confirmed open homes match your search</h3>
-                  <p>Try different filters or check back after the next collection.</p>
-                  <button
-                    className="primary-button"
-                    onClick={() => {
-                      setQuery("");
-                      setScheme("");
-                      setArea("");
-                      setState("");
-                    }}
-                  >
-                    Clear filters
-                  </button>
-                </div>
-              )}
-            </section>
-          </>
+              </div>
+            )}
+          </section>
         ) : (
           <section className="guide-page">
             <div className="guide-heading">

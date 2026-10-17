@@ -4,13 +4,17 @@ import argparse
 import re
 from datetime import UTC, datetime
 from decimal import Decimal
-from http import HTTPStatus
 from urllib.parse import urljoin, urlsplit
 
 import requests
 from bs4 import BeautifulSoup
 
-from collectors.http import create_session, fetch_page, load_robots
+from collectors.http import (
+    access_stopped,
+    create_session,
+    fetch_page,
+    load_robots,
+)
 from collectors.normalization import (
     explicit_tenure,
     normalize_observation,
@@ -188,19 +192,7 @@ def collect_projects() -> CollectionResult:
                 PermissionError,
             ) as error:
                 errors.append(f"Project {url}: {type(error).__name__}: {error}")
-                if isinstance(error, PermissionError) or (
-                    isinstance(error, requests.HTTPError)
-                    and error.response is not None
-                    and (
-                        error.response.is_redirect
-                        or error.response.status_code
-                        in {
-                            HTTPStatus.UNAUTHORIZED,
-                            HTTPStatus.FORBIDDEN,
-                            HTTPStatus.TOO_MANY_REQUESTS,
-                        }
-                    )
-                ):
+                if access_stopped(error):
                     break
     return CollectionResult(tuple(observations), tuple(errors))
 

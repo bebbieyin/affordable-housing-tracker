@@ -4,13 +4,17 @@ import argparse
 import re
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
-from http import HTTPStatus
 from urllib.parse import parse_qs, urljoin, urlsplit
 
 import requests
 from bs4 import BeautifulSoup
 
-from collectors.http import create_session, fetch_page, load_robots
+from collectors.http import (
+    access_stopped,
+    create_session,
+    fetch_page,
+    load_robots,
+)
 from collectors.normalization import (
     Tenure,
     explicit_tenure,
@@ -269,18 +273,7 @@ def collect_projects() -> CollectionResult:
                     PermissionError,
                 ) as error:
                     errors.append(f"Catalogue {url}: {type(error).__name__}: {error}")
-                    if isinstance(error, requests.HTTPError) and (
-                        error.response is not None
-                        and (
-                            error.response.is_redirect
-                            or error.response.status_code
-                            in {
-                                HTTPStatus.UNAUTHORIZED,
-                                HTTPStatus.FORBIDDEN,
-                                HTTPStatus.TOO_MANY_REQUESTS,
-                            }
-                        )
-                    ):
+                    if isinstance(error, requests.HTTPError) and access_stopped(error):
                         return CollectionResult(
                             tuple(observations.values()), tuple(errors)
                         )
@@ -308,17 +301,8 @@ def collect_projects() -> CollectionResult:
                         errors.append(
                             f"Project {link}: {type(error).__name__}: {error}"
                         )
-                        if isinstance(error, requests.HTTPError) and (
-                            error.response is not None
-                            and (
-                                error.response.is_redirect
-                                or error.response.status_code
-                                in {
-                                    HTTPStatus.UNAUTHORIZED,
-                                    HTTPStatus.FORBIDDEN,
-                                    HTTPStatus.TOO_MANY_REQUESTS,
-                                }
-                            )
+                        if isinstance(error, requests.HTTPError) and access_stopped(
+                            error
                         ):
                             return CollectionResult(
                                 tuple(observations.values()), tuple(errors)

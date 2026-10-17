@@ -25,11 +25,6 @@ def serialize_project(row: tuple[object, ...]) -> dict[str, object]:
     return project
 
 
-def list_projects(connection: Connection) -> list[dict[str, object]]:
-    """Return confirmed openings matching the supplied source-data filters."""
-    return search_projects(connection)
-
-
 def search_projects(
     connection: Connection,
     *,

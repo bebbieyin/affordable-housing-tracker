@@ -12,6 +12,7 @@ dist/
 
 # Node
 node_modules/
+.pnpm-store/
 
 # Local secrets and files
 .env
