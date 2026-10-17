@@ -1,8 +1,6 @@
 # RUMAWIP / Residensi Wilayah source notes
 
-Verified **13 October 2026 (Asia/Kuala_Lumpur)**. This implements ClickUp
-[05 — Scrape RUMAWIP / Residensi Wilayah](https://app.clickup.com/t/z8tj1hfjc2),
-after task 04's acceptance tests and documented live smoke check passed.
+Verified **13 October 2026 (Asia/Kuala_Lumpur)**.
 
 ## Source and access
 
@@ -91,16 +89,3 @@ project duplication, history preservation, and failure leaving `last_seen` and
 application status unchanged. Existing shared persistence also covers partial
 runs retaining unobserved projects. Frontend tests cover the scheme label,
 area filter and map links for these collector results.
-
-No full production collection, deployment, timer or Telegram delivery is included.
-
-A full local collection on 13 October 2026 saved 88 projects, then a targeted
-live recheck recovered J Satin (Fasa 1) after the unsupported-coordinate fix.
-The local database now has 89 Residensi Wilayah projects: 11 open, 77 closed and
-one unknown. The combined listing API returns 130 open homes. The original
-partial run and its error remain recorded alongside the successful recovery.
-
-Public discovery shows only confirmed-open projects. Draft/upcoming, closed
-and unknown projects remain stored for history but are excluded from listings.
-The local listing API returns 130 open projects. A live draft-only catalogue
-and Cengkih detail recheck confirmed upcoming status without application dates.

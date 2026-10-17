@@ -1,20 +1,11 @@
 # Housing scheme guide source verification
 
-Verified **16 October 2026 (Asia/Kuala_Lumpur)**. Originally built for ClickUp
-[12 — Write and build the official-source scheme guide](https://app.clickup.com/t/z8tj1hfjf2).
+Verified **16 October 2026 (Asia/Kuala_Lumpur)**.
 Only official government programme and policy sources are used for eligibility and application
 instructions. The public guide summarizes baseline rules and links visitors back
 to those sources; it does not determine eligibility or submit applications.
 
-## Background research used for this update
-
-Read the ClickUp [Background](https://app.clickup.com/90182781214/docs/2kzn028y-898/2kzn028y-278)
-and [Rumah Mampu](https://app.clickup.com/90182781214/docs/2kzn028y-898/2kzn028y-318)
-pages for [refine housing guide](https://app.clickup.com/t/z8tj1hgwar).
-The Background page supplied the comparison topics, RSKU policy-version context
-and PR1MA launch-notification idea. Its blog citations and typical-price table
-were treated as research leads. The Rumah Mampu page contains only a third-party
-website link, so it supplies no official eligibility evidence.
+## Terms and scope
 
 The guide explains that “rumah mampu milik” is the general affordable-housing
 term and that RUMAWIP is the former name of Residensi Wilayah. PR1MA's nationwide

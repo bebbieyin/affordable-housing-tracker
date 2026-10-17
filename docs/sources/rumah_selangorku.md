@@ -88,6 +88,4 @@ category's first catalogue page and one detail page. It confirmed:
 | Citra (LPHS), Z9EpAevk | Rumah Selangorku | Klang, Klang, Selangor | RM290,000 | Unknown | 3.016321, 101.497579 |
 | Armani Putra SOHO, a2nGw1lw | Komersial Mampu Milik | Dengkil, Sepang, Selangor | RM230,000 | Open (explicit apply-now message) | 2.894276, 101.698523 |
 
-Both first pages supplied category-preserving next-page links. No complete
-production scrape was run; source parsing and SQL integration used the saved
-fixtures and a dedicated local test database. No production rows were changed.
+Both first pages supplied category-preserving next-page links.

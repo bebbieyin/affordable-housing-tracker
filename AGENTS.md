@@ -21,7 +21,8 @@ housing applications or determine official eligibility.
 
 - **Frontend:** React + TypeScript + Vite, hosted on Azure Static Web Apps Free.
   Build the public dashboard for browsing, searching, filtering, and mapping
-  housing projects, plus the scheme guide.
+  housing projects, plus the scheme guide. The map uses MapLibre GL JS with free
+  OpenFreeMap tiles.
 - **Backend:** Python on Azure Functions **Flex Consumption** for new deployments.
   Use HTTP triggers for listing, detail, filter, and history REST APIs, and timer
   triggers for collection and monitoring. Deploy the Function App as a standalone
@@ -134,16 +135,9 @@ housing applications or determine official eligibility.
 
 ## Development and verification
 
-The repository contains the React discovery dashboard and scheme guide, stored-
-data listing/detail/filter/history APIs, Azure SQL migrations, all four portal
-collectors, the combined collector runner and source-health API, and Terraform
-infrastructure. The map view pins matching projects with official coordinates
-on free OpenFreeMap tiles (MapLibre GL JS). Application publishing workflows, the
-daily collection timer and one-channel
-Telegram project alerts are implemented. Production rollout and live release
-verification remain pending. Individual bot subscriptions are outside the current
-scope. Keep setup commands in `README.md` and
-`justfile` current.
+See the status line at the top of `README.md` for what is built and pending.
+Individual Telegram bot subscriptions are out of scope; alerts go to one channel.
+Keep setup commands in `README.md` and `justfile` current.
 
 - Setup: `just setup`.
 - Quality checks: `just check` (Ruff lint/format checks, Bandit, Pytest, frontend

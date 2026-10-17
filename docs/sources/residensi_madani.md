@@ -1,8 +1,6 @@
 # Residensi Madani source notes
 
-Verified **13 October 2026 (Asia/Kuala_Lumpur)** for ClickUp
-[07 — Scrape Residensi Madani](https://app.clickup.com/t/z8tj1hfjc8).
-PR1MA task 06 and its required checks passed; PR #7 is merged.
+Verified **13 October 2026 (Asia/Kuala_Lumpur)**.
 
 ## Source and access
 
@@ -85,26 +83,3 @@ failures and access stops. A dedicated real `housing_test` SQL test verifies
 repeated observations retain identity without extra history, and failed collection
 preserves first/last successful times and project facts. Frontend tests verify
 scheme/territory filtering and consistent list/map exclusion of closed projects.
-
-Collection is manual. Source orchestration belongs to task 08; daily scheduling
-and subscriber-facing Telegram alerts remain to be implemented. No Azure
-deployment is included.
-
-## Local database and dashboard verification
-
-A fresh manual collection persisted all eight projects to local `housing`, with
-three open and five closed. Run `02267d59-ce0b-4852-805a-c88d9448ece1` records
-`success`, eight observations, no errors and exact collector revision
-`320018f69da921f9a9c03b33c616d2d96b5aecad`.
-
-The local discovery API now returns 140 open projects. Browser verification
-confirmed the Madani scheme and `W.P. Putrajaya` filters show Mawar, Melur and
-Serunai; map view retains those same three results. Mawar's detail displays
-RM200,000–RM239,000, the 17 July 2026–7 July 2029 application window, supplied
-coordinates and its official project link. The existing map remains an area map
-with per-project coordinate links; marker-provider selection is still pending.
-
-`just check` passed lint, format, security, 135 backend tests, production build and
-11 frontend tests. Its 13 SQL tests were skipped without environment configuration;
-all 13 passed separately against the explicitly configured local `housing_test`.
-No Azure database migration, Azure deployment, timer or Telegram work was performed.

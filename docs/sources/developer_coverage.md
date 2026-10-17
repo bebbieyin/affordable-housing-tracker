@@ -48,29 +48,7 @@ That does not explicitly identify it as the developer, so its name remains unkno
   stored, and no developer name was inferred from that text.
   The Selangor run is recorded as partial; the other three runs succeeded.
 
-## Local storage and verification
-
-Migration `003_project_developer.sql` was applied to the local `housing` database.
-Collected observations were persisted through the existing collection recorder:
-394 successful project observations, 382 with developer names. Of the 144 open
-projects returned by the local listing API data reader, 137 have developer names;
-the remaining seven are PR1MA.
-No Azure migration or deployment was performed.
-
-The collection used the modified working tree based on `c1d3b53b51dc1db7773411cf4baee12b7a4d1226`;
-the run ledger records that base commit because the change is not committed yet.
-
-| Collector | Local run ID |
-| --- | --- |
-| pr1ma | `373f863c-1543-4687-b2e9-68df71a5ec8e` |
-| residensi_madani | `41f88adb-5736-4797-be89-831d0a03f4d9` |
-| rumah_selangorku | `1a538067-f606-4437-b672-cdd3436b227c` |
-| rumawip | `43a54711-a739-4ad7-9fe1-818a4a73aabb` |
-
-Verification: `just check` passed backend lint/format/security checks, backend
-tests, frontend build and frontend tests. `just test-sql` passed the dedicated
-`housing_test` integration suite, including developer storage, listing/detail
-responses, history and unchanged-observation deduplication.
+## Fixtures
 
 Developer parser fixtures retain only the labelled name sections from official
 pages. Their URLs and capture times are in `tests/fixtures/developer_metadata.json`.

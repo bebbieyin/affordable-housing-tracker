@@ -1,8 +1,6 @@
 # PR1MA Central Region source investigation
 
-Investigated **13 October 2026 (Asia/Kuala_Lumpur)** for
-[06 — Scrape PR1MA Homes → Central Region only](https://app.clickup.com/t/z8tj1hfjcb).
-The user confirmed PR1MA permission on 13 October 2026 in this task.
+Investigated **13 October 2026 (Asia/Kuala_Lumpur)**.
 
 ## Access prerequisite
 
@@ -10,8 +8,8 @@ The official [terms](https://www.pr1ma.my/terms-conditions), sections 3.11–3.1
 require prior written consent for linking and restrict redistribution and storage
 in another website or electronic retrieval system. An empty Disallow in
 [robots.txt](https://www.pr1ma.my/robots.txt) does not override these terms.
-The user confirmed permission for this tracker and authorized live collection.
-The collector is manual, with no HTTP handler, timer or scheduled activation.
+The user confirmed permission for this tracker and authorized live collection
+on 13 October 2026.
 
 ## Inspected source structure
 
@@ -60,10 +58,8 @@ There are no live Putrajaya detail fixtures because no projects are listed there
 
 A permitted live smoke comparison at **2026-10-12 17:22 UTC** (13 October,
 01:22 MYT) fetched the Central catalogue and three details. Full parsed observations
-matched their sanitized saved fixtures exactly:
-
-The table and fixture expectations below use the updated discovery interpretation
-requested on 13 October: sale and limited-unit badges count as open.
+matched their sanitized saved fixtures exactly (sale and limited-unit badges
+count as open):
 
 | Project | Area | Application status | Starting price | Coordinates |
 | --- | --- | --- | --- | --- |
@@ -85,28 +81,3 @@ territory and map/list filters. A URL rename will need an identity migration.
 
 No new schema migration is required: existing migrations 001 and 002 accept
 source/scheme `pr1ma`, canonical URL identity and all parsed optional fields.
-Collection is manual; automated scheduling and subscriber-facing Telegram alerts
-remain to be implemented.
-
-## Local collection and website sync
-
-On 13 October 2026, migrations 001 and 002 were confirmed on local `housing`,
-then a full permitted Central collection succeeded with 12 observations and no
-errors. Run `d7891e53-2284-405b-87d5-80e6655127d1` records collector revision
-`9594f8ec18b0f4e44aec87ee6c58b67153490c8a`. At that run, before sale and limited-unit
-badges were included, PR1MA counts were one open, five closed and six unknown.
-The API then returned 131 confirmed-open projects.
-
-Browser verification confirmed the PR1MA filter shows Bandar MADANI Bukit Jalil,
-map view retains the same one result with its location unavailable, and the detail
-panel links to its official project page. Price, dates and map location remain
-unknown rather than filled from another project. `just check` passed 122 backend
-tests (including dedicated real SQL integration tests), frontend build and 10
-frontend tests. No Azure deployment or Azure database migration was performed.
-
-After including `Open for Sale` and `Limited Unit` on 13 October 2026, a fresh
-local collection succeeded with all 12 observations and no errors. Local PR1MA
-totals are now seven open and five closed. This run used the modified working
-tree based on commit `c3149ee`; the run's SHA records that base commit.
-`just check` passed: 110 backend tests, 10 frontend tests, lint, security and
-frontend build; 12 SQL integration tests were skipped in this check.
