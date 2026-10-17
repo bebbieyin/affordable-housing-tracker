@@ -444,7 +444,10 @@ def test_rumah_selangorku_collector_persists_only_successful_details(
         rsk_url,
         old_time,
         rumah_selangorku.parse_areas(
-            fixtures.joinpath("rsk_list.html").read_text(), rumah_selangorku.PORTAL
+            BeautifulSoup(
+                fixtures.joinpath("rsk_list.html").read_text(), "html.parser"
+            ),
+            rumah_selangorku.PORTAL,
         )[rsk_url],
     )
     kmm = rumah_selangorku.parse_project(
@@ -452,7 +455,10 @@ def test_rumah_selangorku_collector_persists_only_successful_details(
         kmm_url,
         old_time,
         rumah_selangorku.parse_areas(
-            fixtures.joinpath("kmm_list.html").read_text(), rumah_selangorku.PORTAL
+            BeautifulSoup(
+                fixtures.joinpath("kmm_list.html").read_text(), "html.parser"
+            ),
+            rumah_selangorku.PORTAL,
         )[kmm_url],
     )
     persist_collection(
@@ -761,12 +767,15 @@ def test_combined_refresh_rechecks_partial_and_failed_sources(
         rumah_selangorku.PORTAL + "/projects/Z9EpAevk",
         datetime.now(UTC),
         rumah_selangorku.parse_areas(
-            (
-                Path(__file__).parent
-                / "fixtures"
-                / "rumah_selangorku"
-                / "rsk_list.html"
-            ).read_text(),
+            BeautifulSoup(
+                (
+                    Path(__file__).parent
+                    / "fixtures"
+                    / "rumah_selangorku"
+                    / "rsk_list.html"
+                ).read_text(),
+                "html.parser",
+            ),
             rumah_selangorku.PORTAL,
         )[rumah_selangorku.PORTAL + "/projects/Z9EpAevk"],
     )

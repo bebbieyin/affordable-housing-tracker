@@ -2,10 +2,12 @@
 
 import json
 import logging
+from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 
 import azure.functions as func
-from mssql_python import Error
+from mssql_python import Connection, Error
 
 from collectors.__main__ import collect_all
 from database import connect_database
@@ -48,115 +50,75 @@ def health(req: func.HttpRequest) -> func.HttpResponse:  # noqa: ARG001
     )
 
 
-@app.route(route="projects", methods=["GET"])
-def projects(req: func.HttpRequest) -> func.HttpResponse:
-    """Serve confirmed open listings from SQL."""
+def stored_response(
+    read: Callable[[Connection], object], unavailable: str
+) -> func.HttpResponse:
+    """Serve one stored-data read: 503 if SQL fails, 404 if nothing is stored."""
     try:
         connection = connect_database()
         try:
-            result = search_projects(
-                connection,
-                scheme=req.params.get("scheme"),
-                area=req.params.get("area"),
-                search=req.params.get("search"),
-            )
+            result = read(connection)
         finally:
             connection.close()
     except (Error, KeyError):
-        logger.error("Project listing database unavailable")  # noqa: TRY400 - omit connection credentials
+        logger.error("Database unavailable: %s", unavailable)  # noqa: TRY400 - omit connection credentials
         return func.HttpResponse(
-            '{"error": "Listings are temporarily unavailable"}',
+            json.dumps({"error": unavailable}),
             status_code=503,
             mimetype="application/json",
         )
+    if result is None:
+        return func.HttpResponse(
+            '{"error": "Project not found"}',
+            status_code=404,
+            mimetype="application/json",
+        )
     return func.HttpResponse(json.dumps(result), mimetype="application/json")
+
+
+@app.route(route="projects", methods=["GET"])
+def projects(req: func.HttpRequest) -> func.HttpResponse:
+    """Serve confirmed open listings from SQL."""
+    return stored_response(
+        partial(
+            search_projects,
+            scheme=req.params.get("scheme"),
+            area=req.params.get("area"),
+            search=req.params.get("search"),
+        ),
+        "Listings are temporarily unavailable",
+    )
 
 
 @app.route(route="filters", methods=["GET"])
 def filters(req: func.HttpRequest) -> func.HttpResponse:  # noqa: ARG001
     """Serve available scheme and area filter values from SQL."""
-    try:
-        connection = connect_database()
-        try:
-            result = list_filters(connection)
-        finally:
-            connection.close()
-    except (Error, KeyError):
-        logger.error("Project filters database unavailable")  # noqa: TRY400
-        return func.HttpResponse(
-            '{"error": "Project filters are temporarily unavailable"}',
-            status_code=503,
-            mimetype="application/json",
-        )
-    return func.HttpResponse(json.dumps(result), mimetype="application/json")
+    return stored_response(list_filters, "Project filters are temporarily unavailable")
 
 
 @app.route(route="projects/{project_id:long}", methods=["GET"])
 def project_detail(req: func.HttpRequest) -> func.HttpResponse:
     """Serve the latest stored facts for an individual project."""
     project_id = int(req.route_params["project_id"])
-    try:
-        connection = connect_database()
-        try:
-            result = get_project(connection, project_id)
-        finally:
-            connection.close()
-    except (Error, KeyError):
-        logger.error("Project detail database unavailable")  # noqa: TRY400 - omit connection credentials
-        return func.HttpResponse(
-            '{"error": "Project details are temporarily unavailable"}',
-            status_code=503,
-            mimetype="application/json",
-        )
-    if result is None:
-        return func.HttpResponse(
-            '{"error": "Project not found"}',
-            status_code=404,
-            mimetype="application/json",
-        )
-    return func.HttpResponse(json.dumps(result), mimetype="application/json")
+    return stored_response(
+        partial(get_project, project_id=project_id),
+        "Project details are temporarily unavailable",
+    )
 
 
 @app.route(route="projects/{project_id:long}/history", methods=["GET"])
 def project_history(req: func.HttpRequest) -> func.HttpResponse:
     """Serve stored historical changes for a project."""
     project_id = int(req.route_params["project_id"])
-    try:
-        connection = connect_database()
-        try:
-            result = get_project_history(connection, project_id)
-        finally:
-            connection.close()
-    except (Error, KeyError):
-        logger.error("Project history database unavailable")  # noqa: TRY400
-        return func.HttpResponse(
-            '{"error": "Project history is temporarily unavailable"}',
-            status_code=503,
-            mimetype="application/json",
-        )
-    if result is None:
-        return func.HttpResponse(
-            '{"error": "Project not found"}',
-            status_code=404,
-            mimetype="application/json",
-        )
-    return func.HttpResponse(json.dumps(result), mimetype="application/json")
+    return stored_response(
+        partial(get_project_history, project_id=project_id),
+        "Project history is temporarily unavailable",
+    )
 
 
 @app.route(route="sources", methods=["GET"])
 def sources(req: func.HttpRequest) -> func.HttpResponse:  # noqa: ARG001
     """Serve the latest stored collection outcome for each source."""
-    try:
-        connection = connect_database()
-        try:
-            result = list_source_health(connection)
-        finally:
-            connection.close()
-    except (Error, KeyError):
-        logger.error("Source health database unavailable")  # noqa: TRY400 - omit connection credentials
-        return func.HttpResponse(
-            '{"error": "Source health is temporarily unavailable"}',
-            status_code=503,
-            mimetype="application/json",
-        )
-    return func.HttpResponse(json.dumps(result), mimetype="application/json")
+    return stored_response(
+        list_source_health, "Source health is temporarily unavailable"
+    )

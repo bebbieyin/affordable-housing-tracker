@@ -9,6 +9,7 @@ import pytest
 import requests
 from bs4 import BeautifulSoup
 
+from collectors import jwp
 from collectors import residensi_madani as madani
 
 FIXTURES = Path(__file__).parent / "fixtures" / "residensi_madani"
@@ -26,10 +27,10 @@ def install_transport(monkeypatch: pytest.MonkeyPatch, pages: list[object]) -> M
     session = Mock()
     session.__enter__ = Mock(return_value=session)
     session.__exit__ = Mock(return_value=False)
-    monkeypatch.setattr(madani, "create_session", Mock(return_value=session))
-    monkeypatch.setattr(madani, "load_robots", Mock(return_value=object()))
+    monkeypatch.setattr(jwp, "create_session", Mock(return_value=session))
+    monkeypatch.setattr(jwp, "load_robots", Mock(return_value=object()))
     fetch = Mock(side_effect=pages)
-    monkeypatch.setattr(madani, "fetch_page", fetch)
+    monkeypatch.setattr(jwp, "fetch_page", fetch)
     return fetch
 
 
@@ -109,15 +110,17 @@ def test_absent_optional_fields_remain_unknown() -> None:
 def test_catalogue_and_synthetic_pagination() -> None:
     """The captured catalogue has eight stable IDs and no next page."""
     url = madani.PORTAL + "/projek"
-    links = madani.parse_project_links(fixture("list"), url)
+    catalogue = BeautifulSoup(fixture("list"), "html.parser")
+    links = jwp.parse_project_links(madani.SITE, catalogue, url)
     assert len(links) == 8  # noqa: PLR2004 - captured catalogue count
     assert OPEN_URL in links
-    assert madani.parse_next_page(fixture("list"), url) is None
+    assert jwp.parse_next_page(madani.SITE, catalogue, url) is None
     html = '<ul class="pagination"><a rel="next" href="?page=2">Next</a></ul>'
-    assert madani.parse_next_page(html, url) == url + "?page=2"
+    pagination = BeautifulSoup(html, "html.parser")
+    assert jwp.parse_next_page(madani.SITE, pagination, url) == url + "?page=2"
     with pytest.raises(ValueError, match="did not advance"):
-        madani.parse_next_page(html, url + "?page=2")
-    images = madani.parse_card_images(fixture("list"), url)
+        jwp.parse_next_page(madani.SITE, pagination, url + "?page=2")
+    images = jwp.parse_card_images(madani.SITE, catalogue, url)
     assert images[OPEN_URL].startswith("https://erumawip.jwp.gov.my/")
 
 
@@ -127,7 +130,7 @@ def test_catalogue_and_synthetic_pagination() -> None:
 def test_links_stay_on_official_public_project_path(url: str) -> None:
     """Never fetch authentication or third-party pages as project details."""
     with pytest.raises(ValueError, match="official project path"):
-        madani.project_url(url, madani.PORTAL)
+        jwp.project_url(madani.SITE, url, madani.PORTAL)
 
 
 def test_partial_collection_retains_only_successful_details(

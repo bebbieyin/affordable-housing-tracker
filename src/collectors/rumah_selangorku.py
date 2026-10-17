@@ -51,9 +51,8 @@ def project_url(href: str, source_url: str) -> str:
     return f"{target.scheme}://{target.netloc}{path}"
 
 
-def parse_project_links(html: str, source_url: str) -> tuple[str, ...]:
+def parse_project_links(soup: BeautifulSoup, source_url: str) -> tuple[str, ...]:
     """Read project-card links without treating listed projects as open."""
-    soup = BeautifulSoup(html, "html.parser")
     cards = soup.select(".hartanah-card")
     if not cards:
         message = (
@@ -72,9 +71,10 @@ def parse_project_links(html: str, source_url: str) -> tuple[str, ...]:
     return tuple(links)
 
 
-def parse_areas(html: str, source_url: str) -> dict[str, tuple[str | None, ...]]:
+def parse_areas(
+    soup: BeautifulSoup, source_url: str
+) -> dict[str, tuple[str | None, ...]]:
     """Read the area from catalogue cards, not developer addresses."""
-    soup = BeautifulSoup(html, "html.parser")
     areas = {}
     for card in soup.select(".hartanah-card"):
         anchor = card.find_parent("a", href=True)
@@ -89,9 +89,8 @@ def parse_areas(html: str, source_url: str) -> dict[str, tuple[str | None, ...]]
     return areas
 
 
-def parse_card_images(html: str, source_url: str) -> dict[str, str]:
+def parse_card_images(soup: BeautifulSoup, source_url: str) -> dict[str, str]:
     """Read catalogue card images; the detail page is not used for them."""
-    soup = BeautifulSoup(html, "html.parser")
     images = {}
     for card in soup.select(".hartanah-card"):
         anchor = card.find_parent("a", href=True)
@@ -103,9 +102,8 @@ def parse_card_images(html: str, source_url: str) -> dict[str, str]:
     return images
 
 
-def parse_next_page(html: str, source_url: str) -> str | None:
+def parse_next_page(soup: BeautifulSoup, source_url: str) -> str | None:
     """Follow the catalogue's explicit next link while retaining its category."""
-    soup = BeautifulSoup(html, "html.parser")
     anchor = soup.select_one('.pagination a[aria-label="Next"]')
     if anchor is None:
         return None
@@ -263,10 +261,11 @@ def collect_projects() -> CollectionResult:
             while url is not None:
                 try:
                     page = fetch_page(session, url, policy)
-                    links = parse_project_links(page.text, url)
-                    areas = parse_areas(page.text, url)
-                    card_images = parse_card_images(page.text, url)
-                    next_page = parse_next_page(page.text, url)
+                    soup = BeautifulSoup(page.text, "html.parser")
+                    links = parse_project_links(soup, url)
+                    areas = parse_areas(soup, url)
+                    card_images = parse_card_images(soup, url)
+                    next_page = parse_next_page(soup, url)
                 except (
                     requests.RequestException,
                     ValueError,

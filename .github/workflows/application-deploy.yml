@@ -33,16 +33,9 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+      - uses: extractions/setup-just@v4
       - name: Check application
-        run: |
-          uv sync --frozen --all-groups
-          uv run --frozen ruff check .
-          uv run --frozen ruff format --check .
-          uv run --frozen bandit -r src tests -s B101
-          uv run --frozen pytest
-          pnpm install --frozen-lockfile
-          pnpm build
-          pnpm test:frontend
+        run: just setup check
         env:
           VITE_API_URL: ${{ vars.API_URL }}
       - uses: azure/login@v3

@@ -80,7 +80,7 @@ def fetch_page(
         message = "Robots policy belongs to a different portal origin"
         raise ValueError(message)
     if not policy.can_fetch(USER_AGENT, url):
-        message = "Portal robots policy disallows this URL"
+        message = f"Portal robots policy disallows this URL: {url}"
         raise PermissionError(message)
     delay = max(1, policy.crawl_delay(USER_AGENT) or 0)
     rate = policy.request_rate(USER_AGENT)
@@ -96,8 +96,8 @@ def fetch_page(
 
 
 def access_stopped(error: Exception) -> bool:
-    """Stop requests after robots denial, redirects, access denial or throttling."""
-    return isinstance(error, PermissionError) or (
+    """Stop after redirects, access denial or throttling; skip robots-blocked URLs."""
+    return (
         isinstance(error, requests.HTTPError)
         and error.response is not None
         and (

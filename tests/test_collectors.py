@@ -217,9 +217,9 @@ def test_rumah_selangorku_project_links_match_the_captured_fixture() -> None:
     """Parse the source module offline using provenance and expected official links."""
     metadata = json.loads(FIXTURES.joinpath("metadata.json").read_text())
     html = FIXTURES.joinpath("project_card.html").read_text()
-    assert parse_project_links(html, metadata["source_url"]) == tuple(
-        metadata["expected"]["project_urls"]
-    )
+    assert parse_project_links(
+        BeautifulSoup(html, "html.parser"), metadata["source_url"]
+    ) == tuple(metadata["expected"]["project_urls"])
     # These are public project fields, not applicant details or image tokens.
     soup = BeautifulSoup(html, "html.parser")
     assert soup.select_one("h5").get_text(strip=True) == metadata["expected"]["name"]
@@ -235,9 +235,9 @@ def test_rumah_selangorku_relative_links_are_resolved_and_duplicates_are_removed
     """Preserve the official stable URL without relying on the project name."""
     html = FIXTURES.joinpath("project_card.html").read_text()
     relative = html.replace(PROJECT_URL, "/index.php/projects/Z9EpAevk")
-    assert parse_project_links(relative + relative, SOURCE_URL) == (
-        "https://ehartanah.lphs.gov.my/projects/Z9EpAevk",
-    )
+    assert parse_project_links(
+        BeautifulSoup(relative + relative, "html.parser"), SOURCE_URL
+    ) == ("https://ehartanah.lphs.gov.my/projects/Z9EpAevk",)
 
 
 @pytest.mark.parametrize(
@@ -253,7 +253,7 @@ def test_rumah_selangorku_changed_markup_does_not_become_a_successful_empty_coll
 ) -> None:
     """Reject an unreadable or unrelated source page instead of inferring closures."""
     with pytest.raises(ValueError, match="Rumah Selangorku"):
-        parse_project_links(html, SOURCE_URL)
+        parse_project_links(BeautifulSoup(html, "html.parser"), SOURCE_URL)
 
 
 def test_listing_presence_does_not_imply_open_application() -> None:

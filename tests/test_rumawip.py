@@ -10,7 +10,7 @@ import pytest
 import requests
 from bs4 import BeautifulSoup
 
-from collectors import rumawip
+from collectors import jwp, rumawip
 
 FIXTURES = Path(__file__).parent / "fixtures" / "rumawip"
 CHECKED_AT = datetime(2026, 10, 13, 1, tzinfo=UTC)
@@ -24,6 +24,11 @@ URLS = {
 def fixture(name: str) -> str:
     """Read a sanitized public source fixture."""
     return FIXTURES.joinpath(name + ".html").read_text()
+
+
+def page(html: str) -> BeautifulSoup:
+    """Parse catalogue markup the way the collector does, once per page."""
+    return BeautifulSoup(html, "html.parser")
 
 
 def catalogue(*names: str, next_url: str | None = None) -> str:
@@ -40,10 +45,10 @@ def install_transport(monkeypatch: pytest.MonkeyPatch, pages: list[object]) -> M
     session = Mock()
     session.__enter__ = Mock(return_value=session)
     session.__exit__ = Mock(return_value=False)
-    monkeypatch.setattr(rumawip, "create_session", Mock(return_value=session))
-    monkeypatch.setattr(rumawip, "load_robots", Mock(return_value=object()))
+    monkeypatch.setattr(jwp, "create_session", Mock(return_value=session))
+    monkeypatch.setattr(jwp, "load_robots", Mock(return_value=object()))
     fetch = Mock(side_effect=pages)
-    monkeypatch.setattr(rumawip, "fetch_page", fetch)
+    monkeypatch.setattr(jwp, "fetch_page", fetch)
     return fetch
 
 
@@ -74,7 +79,9 @@ def test_captured_facts(
 
 def test_catalogue_card_image_is_kept_only_when_present() -> None:
     """Cards without an official image stay unknown rather than guessed."""
-    images = rumawip.parse_card_images(fixture("list"), rumawip.PORTAL + "/projek")
+    images = jwp.parse_card_images(
+        rumawip.SITE, page(fixture("list")), rumawip.PORTAL + "/projek"
+    )
     assert images == {
         URLS[
             "open"
@@ -139,12 +146,17 @@ def test_naming_variants_preserve_identity() -> None:
 
 def test_real_pagination_and_last_page() -> None:
     """Only explicit next links advance the catalogue."""
-    assert rumawip.parse_next_page(fixture("list"), URLS["list"]) == URLS["page2"]
     assert (
-        rumawip.parse_next_page(fixture("page2"), URLS["page2"])
+        jwp.parse_next_page(rumawip.SITE, page(fixture("list")), URLS["list"])
+        == URLS["page2"]
+    )
+    assert (
+        jwp.parse_next_page(rumawip.SITE, page(fixture("page2")), URLS["page2"])
         == rumawip.PORTAL + "/projek?page=3"
     )
-    assert rumawip.parse_next_page(fixture("last"), URLS["last"]) is None
+    assert (
+        jwp.parse_next_page(rumawip.SITE, page(fixture("last")), URLS["last"]) is None
+    )
 
 
 @pytest.mark.parametrize(
@@ -153,7 +165,9 @@ def test_real_pagination_and_last_page() -> None:
 def test_invalid_pagination(href: str) -> None:
     """A next link cannot loop, change filters or leave the official catalogue."""
     with pytest.raises(ValueError, match="pagination"):
-        rumawip.parse_next_page(catalogue("open", next_url=href), URLS["list"])
+        jwp.parse_next_page(
+            rumawip.SITE, page(catalogue("open", next_url=href)), URLS["list"]
+        )
 
 
 @pytest.mark.parametrize(
@@ -162,7 +176,7 @@ def test_invalid_pagination(href: str) -> None:
 def test_invalid_project_link(href: str) -> None:
     """Do not fetch unrelated links using the official robots policy."""
     with pytest.raises(ValueError, match="project link"):
-        rumawip.project_url(href, URLS["list"])
+        jwp.project_url(rumawip.SITE, href, URLS["list"])
 
 
 def test_changed_markup_is_not_a_successful_observation() -> None:
@@ -170,7 +184,7 @@ def test_changed_markup_is_not_a_successful_observation() -> None:
     with pytest.raises(ValueError, match="detail page"):
         rumawip.parse_project("<h1>Login</h1>", URLS["open"], CHECKED_AT)
     with pytest.raises(ValueError, match="project cards"):
-        rumawip.parse_project_links("<h1>Login</h1>", URLS["list"])
+        jwp.parse_project_links(rumawip.SITE, page("<h1>Login</h1>"), URLS["list"])
 
 
 def test_collection_traverses_pages_and_deduplicates(
