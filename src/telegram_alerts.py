@@ -1,4 +1,4 @@
-"""Tell the maintainer on Telegram when a portal collection did not fully succeed."""
+"""Send collection outcomes and subscriber delivery results to the maintainer."""
 
 import logging
 import os
@@ -24,7 +24,26 @@ def send_message(token: str, chat_id: str, text: str) -> requests.Response:
 
 
 def send_collection_alert(source: str, status: str, errors: list[str]) -> None:
-    """Send one failure summary; skip quietly when Telegram is not configured."""
+    """Report a source outcome, including complete successful runs."""
+    text = f"Collection {status} for {source}"
+    if errors:
+        text += "\n" + "\n".join(errors)
+    send_logs_message(text)
+
+
+def send_subscriber_delivery_alert(
+    notification_id: int, message: str, error: str | None
+) -> None:
+    """Report an attempted subscriber delivery without credentials or chat IDs."""
+    status = "failed" if error else "success"
+    text = f"Subscriber delivery {status} for notification {notification_id}"
+    if error:
+        text += f"\nError: {error}"
+    send_logs_message(f"{text}\n{message}")
+
+
+def send_logs_message(text: str) -> None:
+    """Skip unconfigured logs and keep a logging outage from stopping collection."""
     token = os.environ.get("TELEGRAM_LOGS_BOT_TOKEN") or os.environ.get(
         "TELEGRAM_BOT_TOKEN"
     )
@@ -33,7 +52,6 @@ def send_collection_alert(source: str, status: str, errors: list[str]) -> None:
     )
     if not token or not chat_id:
         return
-    text = f"Collection {status} for {source}\n" + "\n".join(errors)
     try:
         send_message(token, chat_id, text[:MAX_MESSAGE_LENGTH])
     except requests.RequestException as error:

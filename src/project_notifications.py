@@ -6,7 +6,7 @@ from collections.abc import Mapping
 import requests
 from mssql_python import Connection, Cursor
 
-from telegram_alerts import send_message
+from telegram_alerts import send_message, send_subscriber_delivery_alert
 
 MEANINGFUL_FIELDS = {
     "price_min": "Minimum price (RM)",
@@ -138,3 +138,5 @@ def deliver_project_alert(
     except Exception:
         connection.rollback()
         raise
+    if row is not None:
+        send_subscriber_delivery_alert(notification_id, row[0], error)

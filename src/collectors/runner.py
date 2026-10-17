@@ -54,6 +54,5 @@ def run_collections(
             commit_sha=commit_sha,
             error="\n".join(errors) or None,
         )
-        if status != "success":
-            send_collection_alert(source, status, errors)
+        send_collection_alert(source, status, errors)
     return run_ids
