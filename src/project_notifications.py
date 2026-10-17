@@ -49,12 +49,14 @@ def project_alert_message(
     )
     scheme = str(current["scheme"])
     lines = [
-        "Applications open" if opening else "Open project updated",
+        "🏡 Applications open" if opening else "🔔 Open project updated",
+        "",
         str(current["name"]),
-        SCHEME_NAMES.get(scheme, scheme),
-        area,
+        f"🏷️ Scheme: {SCHEME_NAMES.get(scheme, scheme)}",
+        f"📍 Area: {area}",
     ]
     if not opening:
+        lines.extend(["", "📝 What changed"])
         for name in changed:
             before = previous.get(name)
             after = current.get(name)
@@ -63,7 +65,16 @@ def project_alert_message(
                 f"{before if before is not None else 'Unknown'} → "
                 f"{after if after is not None else 'Unknown'}"
             )
-    lines.append(str(current.get("application_url") or current["source_url"]))
+    frontend_url = os.environ.get("FRONTEND_URL")
+    if frontend_url:
+        lines.extend(["", "🌐 Explore on Rumah Watch:", frontend_url])
+    lines.extend(
+        [
+            "",
+            "👉 View details & apply on the official portal:",
+            str(current.get("application_url") or current["source_url"]),
+        ]
+    )
     return "\n".join(lines)
 
 

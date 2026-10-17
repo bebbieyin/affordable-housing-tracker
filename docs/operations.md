@@ -308,6 +308,7 @@ against a SQL Server container.
 | Setting | Purpose |
 | --- | --- |
 | `TELEGRAM_SUBSCRIBER_BOT_TOKEN`, `TELEGRAM_SUBSCRIBER_CHAT_ID` | Project alerts to one subscriber channel/group |
+| `FRONTEND_URL` | Rumah Watch dashboard link in both opening and update alerts; Terraform sets the deployed website URL. Set this locally to include the link. |
 | `TELEGRAM_LOGS_BOT_TOKEN`, `TELEGRAM_LOGS_CHAT_ID` | Operator reports; legacy `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` still work |
 
 Add the project bot to the channel/group and allow it to post. Use the Bot API

@@ -53,6 +53,39 @@ def test_unconfirmed_projects_do_not_alert(status: str) -> None:
     )
 
 
+def test_opening_message_layout(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Opening alerts separate the headline, project details and application link."""
+    monkeypatch.setenv("FRONTEND_URL", "https://housing.example")
+    assert project_alert_message(None, asdict(PROJECT)) == (
+        "🏡 Applications open\n\n"
+        "Official Project\n"
+        "🏷️ Scheme: Rumah Selangorku\n"
+        "📍 Area: Petaling, Selangor\n\n"
+        "🌐 Explore on Rumah Watch:\n"
+        "https://housing.example\n\n"
+        "👉 View details & apply on the official portal:\n"
+        "https://official.example/apply/1"
+    )
+
+
+def test_update_message_layout(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Update alerts group changed facts beneath the project details."""
+    monkeypatch.setenv("FRONTEND_URL", "https://housing.example")
+    current = replace(PROJECT, application_end=date(2026, 12, 1))
+    assert project_alert_message(asdict(PROJECT), asdict(current)) == (
+        "🔔 Open project updated\n\n"
+        "Official Project\n"
+        "🏷️ Scheme: Rumah Selangorku\n"
+        "📍 Area: Petaling, Selangor\n\n"
+        "📝 What changed\n"
+        "Application deadline: Unknown → 2026-12-01\n\n"
+        "🌐 Explore on Rumah Watch:\n"
+        "https://housing.example\n\n"
+        "👉 View details & apply on the official portal:\n"
+        "https://official.example/apply/1"
+    )
+
+
 @pytest.mark.parametrize(
     "changes",
     [
