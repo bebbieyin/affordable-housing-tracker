@@ -37,8 +37,9 @@ jobs:
       - name: Install Ruff
         run: uv sync --frozen --group lint
 
-      - name: Run Ruff check
-        run: uv run --frozen --group lint ruff check --output-format=github --exit-non-zero-on-fix .
+      - uses: extractions/setup-just@v4
 
-      - name: Run Ruff format check
-        run: uv run --frozen --group lint ruff format --check .
+      - name: Run Ruff lint and format checks
+        run: just lint
+        env:
+          RUFF_OUTPUT_FORMAT: github

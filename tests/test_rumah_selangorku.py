@@ -102,7 +102,8 @@ def test_captured_project_facts(  # noqa: PLR0913 - explicit fixture expectation
 def test_catalogue_area_is_not_the_developer_address() -> None:
     """Use card areas despite a conflicting address on the detail page."""
     areas = parse_areas(
-        fixture("rsk_list"), rumah_selangorku.PORTAL + "/projects?projek_type=R01"
+        BeautifulSoup(fixture("rsk_list"), "html.parser"),
+        rumah_selangorku.PORTAL + "/projects?projek_type=R01",
     )
     project = parse_project(fixture("rsk_unknown"), RSK_URL, CHECKED_AT, areas[RSK_URL])
     assert (project.locality, project.district, project.state) == (
@@ -123,7 +124,9 @@ def test_catalogue_card_image_is_kept_and_missing_image_stays_unknown() -> None:
         '<a href="/projects/other"><div class="hartanah-card">'
         '<div class="hartanah-card-img"></div></div></a>'
     )
-    images = parse_card_images(html, rumah_selangorku.PORTAL + "/projects")
+    images = parse_card_images(
+        BeautifulSoup(html, "html.parser"), rumah_selangorku.PORTAL + "/projects"
+    )
     assert images == {RSK_URL: rumah_selangorku.PORTAL + "/view-document/abc"}
     project = parse_project(
         fixture("rsk_unknown"), RSK_URL, CHECKED_AT, image_url=images[RSK_URL]
@@ -180,14 +183,19 @@ def test_missing_area_and_tiada_remain_unknown() -> None:
     html = catalogue("rsk_list", "Z9EpAevk").replace(
         "KLANG, KLANG, SELANGOR", "TIADA, KLANG, SELANGOR"
     )
-    assert parse_areas(html, rumah_selangorku.PORTAL)[RSK_URL] == (
+    assert parse_areas(BeautifulSoup(html, "html.parser"), rumah_selangorku.PORTAL)[
+        RSK_URL
+    ] == (
         None,
         "KLANG",
         "SELANGOR",
     )
     assert (
         parse_areas(
-            '<a href="/projects/Z9EpAevk"><div class="hartanah-card"></div></a>',
+            BeautifulSoup(
+                '<a href="/projects/Z9EpAevk"><div class="hartanah-card"></div></a>',
+                "html.parser",
+            ),
             rumah_selangorku.PORTAL,
         )
         == {}
@@ -197,11 +205,19 @@ def test_missing_area_and_tiada_remain_unknown() -> None:
 def test_pagination_preserves_category_and_has_a_real_last_page() -> None:
     """Follow the actual Next control, rather than all numbered/previous links."""
     url = rumah_selangorku.PORTAL + "/projects?projek_type=R01"
-    assert parse_next_page(fixture("rsk_list"), url) == url + "&page=2"
-    assert parse_next_page(fixture("rsk_page2"), url + "&page=2") == url + "&page=3"
+    assert (
+        parse_next_page(BeautifulSoup(fixture("rsk_list"), "html.parser"), url)
+        == url + "&page=2"
+    )
     assert (
         parse_next_page(
-            fixture("kmm_last"),
+            BeautifulSoup(fixture("rsk_page2"), "html.parser"), url + "&page=2"
+        )
+        == url + "&page=3"
+    )
+    assert (
+        parse_next_page(
+            BeautifulSoup(fixture("kmm_last"), "html.parser"),
             rumah_selangorku.PORTAL + "/projects?projek_type=K01&page=7",
         )
         is None
@@ -220,7 +236,10 @@ def test_invalid_next_link_stops_collection(href: str) -> None:
     """Do not leave the verified catalogue or loop backwards."""
     html = f'<ul class="pagination"><a aria-label="Next" href="{href}">Next</a></ul>'
     with pytest.raises(ValueError, match="pagination"):
-        parse_next_page(html, rumah_selangorku.PORTAL + "/projects?projek_type=R01")
+        parse_next_page(
+            BeautifulSoup(html, "html.parser"),
+            rumah_selangorku.PORTAL + "/projects?projek_type=R01",
+        )
 
 
 @pytest.mark.parametrize(

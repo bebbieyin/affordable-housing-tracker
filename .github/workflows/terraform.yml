@@ -20,14 +20,6 @@ jobs:
         with:
           terraform_version: "1.15.8"
       - uses: astral-sh/setup-uv@v7.3.0
-      - name: Format and validate both Terraform roots
-        run: |
-          terraform fmt -check -recursive infra
-          terraform -chdir=infra init -backend=false -input=false -lockfile=readonly
-          terraform -chdir=infra validate
-          terraform -chdir=infra/bootstrap init -backend=false -input=false -lockfile=readonly
-          terraform -chdir=infra/bootstrap validate
-      - name: Check architecture without Azure access
-        run: terraform -chdir=infra test
-      - name: Scan infrastructure security
-        run: uvx --from checkov==3.3.27 checkov -d infra --framework terraform --compact
+      - uses: extractions/setup-just@v4
+      - name: Validate, test and scan both Terraform roots
+        run: just infra-check

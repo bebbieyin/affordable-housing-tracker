@@ -231,6 +231,9 @@ from the same `src/` script root used by the Functions host.
   A failed portal does not stop another portal. Invalid observations are recorded
   as failures without discarding the other successfully parsed observations.
   Database failures propagate instead of being mislabeled as portal failures.
+- `jwp.py`: the catalogue, detail and collection logic shared by the two JWP
+  portals. `rumawip.py` and `residensi_madani.py` supply only their portal URL,
+  scheme and area naming, so a JWP markup fix is made once.
 - `rumah_selangorku.py`: collects public Rumah Selangorku and Komersial Mampu Milik
   catalogues and detail pages, follows category pagination, and deduplicates
   stable official project IDs. Failed pages retain successful observations and

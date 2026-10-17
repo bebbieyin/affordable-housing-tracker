@@ -9,7 +9,14 @@ import requests
 from bs4 import BeautifulSoup
 
 from collectors import __main__ as collection
-from collectors import pr1ma, residensi_madani, rumah_selangorku, rumawip, runner
+from collectors import (
+    jwp,
+    pr1ma,
+    residensi_madani,
+    rumah_selangorku,
+    rumawip,
+    runner,
+)
 
 FIXTURES = Path(__file__).parent / "fixtures"
 COMMIT_SHA = "b" * 40
@@ -53,12 +60,15 @@ def install_portals(monkeypatch: pytest.MonkeyPatch) -> None:
             fixture("rumah_selangorku", "kmm_open"),
         ],
     )
+    # Both JWP portals share one transport; RUMAWIP is collected before Madani.
     install_transport(
         monkeypatch,
-        rumawip,
+        jwp,
         [
             card("rumawip", "list", "SgXzLIpQvWW2ZbkFlMq2bxHuXMMgX1"),
             fixture("rumawip", "open"),
+            card("residensi_madani", "list", "13"),
+            fixture("residensi_madani", "open"),
         ],
     )
     soup = BeautifulSoup(fixture("pr1ma", "live_central"), "html.parser")
@@ -70,11 +80,6 @@ def install_portals(monkeypatch: pytest.MonkeyPatch) -> None:
         if not wrapper.select(".propertycardimage"):
             wrapper.string = "No property available"
     install_transport(monkeypatch, pr1ma, [str(soup), fixture("pr1ma", "live_open")])
-    install_transport(
-        monkeypatch,
-        residensi_madani,
-        [card("residensi_madani", "list", "13"), fixture("residensi_madani", "open")],
-    )
 
 
 def test_all_four_real_collectors_share_one_refresh(
@@ -104,9 +109,14 @@ def test_failed_portal_does_not_stop_actual_later_collectors(
 ) -> None:
     """A robots-policy outage records failure while later portals still update."""
     install_portals(monkeypatch)
+    # RUMAWIP's policy check fails, so only Madani's pages are fetched over JWP.
     monkeypatch.setattr(
-        rumawip, "load_robots", Mock(side_effect=requests.Timeout("policy"))
+        jwp, "load_robots", Mock(side_effect=[requests.Timeout("policy"), object()])
     )
+    jwp.fetch_page.side_effect = [
+        Mock(text=card("residensi_madani", "list", "13")),
+        Mock(text=fixture("residensi_madani", "open")),
+    ]
     writer = Mock(side_effect=SOURCES)
     monkeypatch.setattr(runner, "persist_collection", writer)
     assert list(collection.collect_all(Mock(), COMMIT_SHA)) == SOURCES
@@ -119,6 +129,62 @@ def test_failed_portal_does_not_stop_actual_later_collectors(
     ]
     assert outcomes[1]["observations"] == []
     assert outcomes[1]["error"] == "Timeout: policy"
+
+
+@pytest.mark.parametrize(
+    ("module", "transport", "catalogue_name", "detail_name"),
+    [
+        (rumawip, jwp, "list", "open"),
+        (pr1ma, pr1ma, "central", "detail"),
+        (residensi_madani, jwp, "list", "open"),
+    ],
+)
+@pytest.mark.parametrize("blocked", ["first_detail", "all_details", "catalogue"])
+def test_robots_blocks_skip_pages_and_record_incomplete_runs(  # noqa: PLR0913 - pytest parameters
+    monkeypatch: pytest.MonkeyPatch,
+    module: ModuleType,
+    transport: ModuleType,
+    catalogue_name: str,
+    detail_name: str,
+    blocked: str,
+) -> None:
+    """Skip denied details, retain allowed checks and report missing coverage."""
+    source = module.__name__.rsplit(".", 1)[1]
+    soup = BeautifulSoup(fixture(source, catalogue_name), "html.parser")
+    for pagination in soup.select(".pagination"):
+        pagination.decompose()
+    catalogue = str(soup)
+    url = pr1ma.CATALOGUE if module is pr1ma else module.PORTAL + "/projek"
+    links = list(
+        module.parse_catalogue(catalogue)
+        if module is pr1ma
+        else jwp.parse_project_links(module.SITE, soup, url)
+    )
+    assert len(links) > 1
+    pages = [Mock(text=catalogue)]
+    for index, link in enumerate(links):
+        pages.append(
+            PermissionError(f"Portal robots policy disallows this URL: {link}")
+            if index == 0 or blocked == "all_details"
+            else Mock(text=fixture(source, detail_name))
+        )
+    if blocked == "catalogue":
+        pages = [PermissionError(f"Portal robots policy disallows this URL: {url}")]
+    install_transport(monkeypatch, transport, [])
+    transport.fetch_page.side_effect = pages
+    writer = Mock(return_value="run-id")
+    monkeypatch.setattr(runner, "persist_collection", writer)
+    monkeypatch.setattr(runner, "send_collection_alert", Mock())
+
+    runner.run_collections(Mock(), [(source, module.collect_projects)], COMMIT_SHA)
+
+    outcome = writer.call_args.kwargs
+    expected_urls = links[1:] if blocked == "first_detail" else []
+    assert [p.source_url for p in outcome["observations"]] == expected_urls
+    assert outcome["status"] == ("partial" if expected_urls else "failed")
+    assert "PermissionError" in outcome["error"]
+    assert (url if blocked == "catalogue" else links[0]) in outcome["error"]
+    assert transport.fetch_page.call_count == len(pages)
 
 
 def test_cli_closes_database_after_persistence_failure(

@@ -72,8 +72,10 @@ jobs:
           connection.close()
           PY
 
+      - uses: extractions/setup-just@v4
+
       - name: Run pytest
-        run: uv run --frozen --group test pytest
+        run: just test
 
       - name: Remove local SQL test server
         if: always()

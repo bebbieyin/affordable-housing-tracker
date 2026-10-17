@@ -35,5 +35,7 @@ jobs:
       - name: Install Bandit
         run: uv sync --frozen --group lint
 
+      - uses: extractions/setup-just@v4
+
       - name: Run Bandit
-        run: uv run --frozen --group lint bandit -r src tests -s B101
+        run: just security

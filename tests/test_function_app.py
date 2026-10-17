@@ -165,7 +165,7 @@ def test_project_detail(
     )
     response = function_app.project_detail(request)
     assert response.status_code == status
-    lookup.assert_called_once_with(connection, 1)
+    lookup.assert_called_once_with(connection, project_id=1)
     connection.close.assert_called_once()
 
 
@@ -245,7 +245,7 @@ def test_project_history(
     )
     response = function_app.project_history(request)
     assert response.status_code == status
-    reader.assert_called_once_with(connection, 1)
+    reader.assert_called_once_with(connection, project_id=1)
     connection.close.assert_called_once()
 
 
