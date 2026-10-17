@@ -118,8 +118,44 @@ def test_migrations_are_repeatable(database: Connection) -> None:
         ("005_project_size_units.sql",),
         ("006_project_expected_completion.sql",),
         ("007_project_notifications.sql",),
+        ("008_notification_alert_type.sql",),
     ]
     assert len(fetch_rows(database, "SELECT name FROM sys.tables")) == 6  # noqa: PLR2004
+
+
+def test_notification_category_migration_preserves_pending_alerts(
+    database: Connection,
+) -> None:
+    """Legacy openings and updates retain their category and delivery history."""
+    migration = Path("src/migrations/008_notification_alert_type.sql").read_text()
+    with database.cursor() as cursor:
+        cursor.execute(
+            "CREATE TABLE #notification_migration "
+            "(message nvarchar(max) NOT NULL, delivered_at datetime2 NULL)"
+        )
+        cursor.execute(
+            "INSERT #notification_migration (message, delivered_at) VALUES "
+            "(N'🏡 Applications open' + NCHAR(10) + N'Pending project', NULL), "
+            "(N'🔔 Open project updated' + NCHAR(10) + N'Updated project', NULL), "
+            "(N'🏡 Applications open' + NCHAR(10) + N'Delivered project', "
+            "SYSUTCDATETIME())"
+        )
+        cursor.execute(
+            migration.replace("dbo.project_notifications", "#notification_migration")
+        )
+        cursor.execute(
+            "SELECT alert_type, message, "
+            "CASE WHEN delivered_at IS NULL THEN 0 ELSE 1 END "
+            "FROM #notification_migration ORDER BY message"
+        )
+        rows = {row[1]: (row[0], row[2]) for row in cursor.fetchall()}
+        assert rows == {
+            "🏡 New Project\nPending project": ("opening", 0),
+            "🔔 Open project updated\nUpdated project": ("update", 0),
+            "🏡 Applications open\nDelivered project": ("opening", 1),
+        }
+        cursor.execute("DROP TABLE #notification_migration")
+    database.commit()
 
 
 def test_repeat_observation_updates_check_time_without_history(
@@ -1024,6 +1060,136 @@ def test_delivery_without_configuration_keeps_pending_event(
     ]
 
 
+def test_daily_digest_batches_projects_and_defers_same_day_new_alerts(
+    database: Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """SQL records one shared delivery and holds later alerts until tomorrow."""
+    save_run(database, [])
+    projects = [
+        observation(),
+        observation(source_project_id="second", name="Second project"),
+    ]
+    save_run(database, projects)
+    monkeypatch.setenv("TELEGRAM_SUBSCRIBER_BOT_TOKEN", "fake-token")
+    monkeypatch.setenv("TELEGRAM_SUBSCRIBER_CHAT_ID", "fake-channel")
+    post = Mock()
+    post.return_value.json.return_value = {"ok": True, "result": {"message_id": 123}}
+    monkeypatch.setattr("telegram_alerts.requests.post", post)
+
+    deliver_project_alerts(database)
+
+    post.assert_called_once()
+    assert "Projek Rumah Contoh" in post.call_args.kwargs["json"]["text"]
+    assert "Second project" in post.call_args.kwargs["json"]["text"]
+    assert fetch_rows(
+        database,
+        "SELECT attempts, telegram_message_id FROM dbo.project_notifications "
+        "WHERE delivered_at IS NOT NULL ORDER BY notification_id",
+    ) == [(1, 123), (1, 123)]
+    save_run(
+        database,
+        [*projects, observation(source_project_id="third", name="Third project")],
+    )
+
+    deliver_project_alerts(database)
+
+    post.assert_called_once()
+    assert fetch_rows(
+        database,
+        "SELECT attempts FROM dbo.project_notifications WHERE delivered_at IS NULL",
+    ) == [(0,)]
+    with database.cursor() as cursor:
+        cursor.execute(
+            "UPDATE dbo.project_notifications SET delivered_at = "
+            "DATEADD(day, -1, delivered_at) WHERE delivered_at IS NOT NULL"
+        )
+    database.commit()
+
+    deliver_project_alerts(database)
+
+    assert post.call_count == 2  # noqa: PLR2004
+    assert "Third project" in post.call_args.kwargs["json"]["text"]
+    assert "Second project" not in post.call_args.kwargs["json"]["text"]
+    assert fetch_rows(
+        database,
+        "SELECT attempts FROM dbo.project_notifications ORDER BY notification_id",
+    ) == [(1,), (1,), (1,)]
+
+
+@pytest.mark.parametrize("failed_category", [None, "opening", "update"])
+def test_daily_categories_send_separately_and_retry_independently(
+    database: Connection,
+    monkeypatch: pytest.MonkeyPatch,
+    failed_category: str | None,
+) -> None:
+    """Openings and changes have separate digests and durable daily limits."""
+    save_run(database, [])
+    save_run(database, [observation()])
+    save_run(database, [observation(price_min=Decimal(160000))])
+    monkeypatch.setenv("TELEGRAM_SUBSCRIBER_BOT_TOKEN", "fake-token")
+    monkeypatch.setenv("TELEGRAM_SUBSCRIBER_CHAT_ID", "fake-channel")
+    accepted = Mock()
+    accepted.json.return_value = {"ok": True, "result": {"message_id": 123}}
+    post = Mock(
+        side_effect=[
+            requests.ConnectionError("private-token")
+            if failed_category == category
+            else accepted
+            for category in ("opening", "update")
+        ]
+    )
+    monkeypatch.setattr("telegram_alerts.requests.post", post)
+
+    deliver_project_alerts(database)
+
+    assert post.call_count == 2  # noqa: PLR2004
+    opening_message = post.call_args_list[0].kwargs["json"]["text"]
+    update_message = post.call_args_list[1].kwargs["json"]["text"]
+    assert "🏡 New Projects" in opening_message
+    assert "Open project updated" not in opening_message
+    assert "🔔 Open Project Updates" in update_message
+    assert "New Project" not in update_message
+    assert "150000.00 → 160000" in update_message
+    post.side_effect = None
+    post.return_value = accepted
+
+    deliver_project_alerts(database)
+    deliver_project_alerts(database)
+
+    assert post.call_count == (2 if failed_category is None else 3)
+    if failed_category:
+        heading = (
+            "🏡 New Projects"
+            if failed_category == "opening"
+            else "🔔 Open Project Updates"
+        )
+        assert heading in post.call_args.kwargs["json"]["text"]
+    assert fetch_rows(
+        database,
+        "SELECT alert_type, attempts FROM dbo.project_notifications "
+        "WHERE delivered_at IS NOT NULL ORDER BY notification_id",
+    ) == [
+        (category, 2 if category == failed_category else 1)
+        for category in ("opening", "update")
+    ]
+    save_run(
+        database,
+        [
+            observation(price_min=Decimal(170000)),
+            observation(source_project_id="second"),
+        ],
+    )
+
+    deliver_project_alerts(database)
+
+    assert post.call_count == (2 if failed_category is None else 3)
+    assert fetch_rows(
+        database,
+        "SELECT alert_type, attempts FROM dbo.project_notifications "
+        "WHERE delivered_at IS NULL ORDER BY notification_id",
+    ) == [("update", 0), ("opening", 0)]
+
+
 @pytest.mark.parametrize(
     ("token", "expected_attempts", "expected_error"),
     [
@@ -1045,16 +1211,20 @@ def test_telegram_simulation_delivery(
         pytest.skip(
             "Start the Telegram Postman simulation and set TELEGRAM_SIMULATION_URL"
         )
-    monkeypatch.setattr("project_notifications.TELEGRAM_API", base_url)
+    monkeypatch.setattr("telegram_alerts.TELEGRAM_API", base_url)
     monkeypatch.setenv("TELEGRAM_SUBSCRIBER_BOT_TOKEN", token)
     monkeypatch.setenv("TELEGRAM_SUBSCRIBER_CHAT_ID", "test-channel")
     save_run(database, [])
     save_run(database, [observation()])
+    save_run(database, [observation(price_min=Decimal(160000))])
     deliver_project_alerts(database)
     deliver_project_alerts(database)
-    assert fetch_rows(
-        database,
-        "SELECT attempts, last_error, "
-        "CASE WHEN delivered_at IS NULL THEN 0 ELSE 1 END "
-        "FROM dbo.project_notifications",
-    ) == [(expected_attempts, expected_error, int(expected_error is None))]
+    assert (
+        fetch_rows(
+            database,
+            "SELECT attempts, last_error, "
+            "CASE WHEN delivered_at IS NULL THEN 0 ELSE 1 END "
+            "FROM dbo.project_notifications",
+        )
+        == [(expected_attempts, expected_error, int(expected_error is None))] * 2
+    )

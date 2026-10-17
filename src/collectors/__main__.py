@@ -9,10 +9,12 @@ from collectors import pr1ma, residensi_madani, rumah_selangorku, rumawip
 from collectors.runner import run_collections
 from database import connect_database
 from project_notifications import deliver_project_alerts
+from telegram_alerts import RunReport, send_run_report
 
 
 def collect_all(connection: Connection, commit_sha: str) -> dict[str, str]:
     """Run each portal independently using the shared run recorder."""
+    report = RunReport()
     run_ids = run_collections(
         connection,
         [
@@ -22,8 +24,10 @@ def collect_all(connection: Connection, commit_sha: str) -> dict[str, str]:
             ("residensi_madani", residensi_madani.collect_projects),
         ],
         commit_sha,
+        report=report,
     )
-    deliver_project_alerts(connection)
+    deliver_project_alerts(connection, report=report)
+    send_run_report(report)
     return run_ids
 
 

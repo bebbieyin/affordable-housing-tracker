@@ -436,7 +436,7 @@ def test_successful_collection_sends_success_alert(
 
     run_collections(Mock(), [("rumah_selangorku", collect)], COMMIT_SHA)
 
-    no_telegram.assert_called_once_with("rumah_selangorku", "success", [])
+    no_telegram.assert_called_once_with("rumah_selangorku", "success", [], report=None)
 
 
 def test_verified_empty_result_is_successful_and_has_no_observations(
