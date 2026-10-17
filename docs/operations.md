@@ -443,7 +443,7 @@ GitHub Actions runs `just lint`, `just security`, `just test` and
 `just infra-check` when infrastructure changes. Commitlint checks pull request
 commits.
 
-Use conventional commits: `feat`, `fix`, `chore`, `ui`, `infra`, `refactor`,
+Use conventional commits: `feat`, `fix`, `perf`, `chore`, `ui`, `infra`, `refactor`,
 `test` or `revert`, for example `feat: add housing listing import`. Merge pull
 requests with **rebase and merge** (`gh pr merge --rebase`).
 

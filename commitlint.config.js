@@ -9,6 +9,7 @@ module.exports = {
       [
         "feat",
         "fix",
+        "perf",
         "chore",
         "ui",
         "infra",
