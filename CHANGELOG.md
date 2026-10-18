@@ -1,3 +1,10 @@
+## [1.14.1](https://github.com/bebbieyin/affordable-housing-tracker/compare/v1.14.0...v1.14.1) (2026-10-18)
+
+
+### Bug Fixes
+
+* CU-z8tj1hmw73 - remove subscriber message blocker on failed retrieval status ([3c8e461](https://github.com/bebbieyin/affordable-housing-tracker/commit/3c8e461e4b1ccded566c224de461d05204f15b14))
+
 # [1.14.0](https://github.com/bebbieyin/affordable-housing-tracker/compare/v1.13.0...v1.14.0) (2026-10-17)
 
 
