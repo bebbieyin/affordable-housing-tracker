@@ -21,6 +21,11 @@ resource "azurerm_static_web_app" "frontend" {
   sku_tier            = "Free"
   sku_size            = "Free"
   tags                = local.tags
+
+  lifecycle {
+    # The application deployment workflow maintains the GitHub connection.
+    ignore_changes = [repository_branch, repository_url]
+  }
 }
 
 # Service endpoints restrict SQL and Functions storage to the app subnet
