@@ -33,7 +33,7 @@ def search_projects(
     search: str | None = None,
 ) -> list[dict[str, object]]:
     """Apply scheme, area, and text filters to confirmed openings in SQL."""
-    clauses = ["application_status = ?"]
+    clauses = ["application_status = ?", "retrieval_status = 'success'"]
     parameters: list[object] = ["open"]
     if scheme:
         clauses.append("scheme = ?")
@@ -62,12 +62,13 @@ def list_filters(connection: Connection) -> dict[str, list[str]]:
     with connection.cursor() as cursor:
         cursor.execute("""
             SELECT DISTINCT scheme FROM dbo.projects
-            WHERE application_status = 'open' ORDER BY scheme
+            WHERE application_status = 'open' AND retrieval_status = 'success'
+            ORDER BY scheme
         """)
         schemes = [row[0] for row in cursor.fetchall()]
         cursor.execute("""
             SELECT DISTINCT state, district, locality FROM dbo.projects
-            WHERE application_status = 'open'
+            WHERE application_status = 'open' AND retrieval_status = 'success'
             ORDER BY state, district, locality
         """)
         areas = sorted({value for row in cursor.fetchall() for value in row if value})

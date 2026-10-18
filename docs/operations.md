@@ -93,11 +93,11 @@ keeps previously loaded listings visible.
 | Endpoint | Returns |
 | --- | --- |
 | `GET /api/health` | Liveness; the `X-Commit-SHA` header reports the deployed commit |
-| `GET /api/snapshot` | `{generated_at, projects, sources}`; confirmed-open projects and source outcomes from the last publication; no SQL access |
-| `GET /api/projects` | Confirmed-open projects. Optional `scheme`, `area` (state, district or locality) and `search` (name or area) combine |
+| `GET /api/snapshot` | `{generated_at, projects, sources}`; confirmed-open projects with successful retrievals and source outcomes from the last publication; no SQL access |
+| `GET /api/projects` | Confirmed-open projects with `retrieval_status = 'success'`. Optional `scheme`, `area` (state, district or locality) and `search` (name or area) combine |
 | `GET /api/projects/{project_id}` | One stored project, whatever its status; 404 if unknown |
 | `GET /api/projects/{project_id}/history` | Stored changes in observation order; 404 if unknown |
-| `GET /api/filters` | Distinct stored schemes and area values |
+| `GET /api/filters` | Distinct schemes and area values from visible projects |
 | `GET /api/sources` | Latest collection run per source |
 
 ### Dashboard snapshot
@@ -108,10 +108,17 @@ existing Functions managed identity and network rules. No additional storage
 account or cache service is provisioned. Blob storage and read/write operations
 have usage charges; Functions and transfer charges still apply as applicable.
 
-Partial collections publish the current stored listings, preserving older facts
-and `last_seen` for projects that could not be checked. If every source fails,
-the previous snapshot is left untouched. Failed SQL reads or uploads do not delete
-the previous blob. Publication failures are logged and included in the operator's
+Each collection records a separate `projects.retrieval_status`. Successful
+observations set it to `success`. Unobserved projects are `missing` after a
+complete successful source run, or `error` after a partial or failed source run.
+Their official application status, facts, history and `last_seen` stay intact.
+Only open projects with successful retrievals appear in the list, map and filters;
+the next successful observation restores visibility if the project is still open.
+Restoring visibility alone does not send another opening alert.
+
+Collections publish the filtered listings even when every source fails, so
+unverified projects are hidden in the website snapshot too. Failed SQL reads or
+uploads do not delete the previous blob. Publication failures are logged and included in the operator's
 run report; project alert delivery still proceeds.
 
 `generated_at` is the publication time, not a successful check time for every
@@ -396,11 +403,13 @@ subscriptions are not implemented.
   Both messages include a Malaysia date and time. Opening alerts use the label
   "New Project"; the official status must still be confirmed open. Each project
   keeps its name, scheme, area and official link. Empty categories send nothing.
-  When all sources finish successfully and there are no pending alerts or alerts
-  delivered that Malaysia day, subscribers receive a daily confirmation that no
+  When at least one source succeeds or returns partial results and there are no
+  pending alerts or alerts delivered that Malaysia day, subscribers receive a daily confirmation that no
   new openings or project updates were found. Migration 009 records this message
   once per Malaysia day; failed deliveries retry on the next successful refresh.
-  Partial or failed collection never sends a misleading no-updates message.
+  Partial or failed sources do not block this message when other retrievals
+  succeed. Subscriber wording stays unchanged; collection errors appear only in
+  the developer channel. If all sources fail, no quiet-day message is sent.
   The operator summary records quiet-day delivery separately from project alerts.
   After a successful digest, same-day alerts in that category wait until the
   next day. Each category records delivery independently, so a retry of a failed

@@ -33,12 +33,11 @@ def collect_all(connection: Connection, commit_sha: str) -> dict[str, str]:
         commit_sha,
         report=report,
     )
-    if any(status != "failed" for _, status, _ in report.collections):
-        try:
-            publish_snapshot(connection)
-        except (AzureError, Error, KeyError) as error:
-            report.snapshot_error = type(error).__name__
-            logger.error("Listings snapshot publication failed")  # noqa: TRY400 - omit credentials
+    try:
+        publish_snapshot(connection)
+    except (AzureError, Error, KeyError) as error:
+        report.snapshot_error = type(error).__name__
+        logger.error("Listings snapshot publication failed")  # noqa: TRY400 - omit credentials
     try:
         logger.info(
             "Pruned %s old collection runs",

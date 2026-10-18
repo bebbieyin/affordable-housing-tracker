@@ -127,6 +127,7 @@ def test_migrations_are_repeatable(database: Connection) -> None:
         ("007_project_notifications.sql",),
         ("008_notification_alert_type.sql",),
         ("009_subscriber_daily_checks.sql",),
+        ("010_project_retrieval_status.sql",),
     ]
     assert len(fetch_rows(database, "SELECT name FROM sys.tables")) == 7  # noqa: PLR2004
 
@@ -298,6 +299,76 @@ def test_failed_and_partial_runs_preserve_unobserved_projects(
     assert fetch_rows(database, "SELECT history_id FROM dbo.project_history") == []
 
 
+@pytest.mark.parametrize("status", ["success", "partial", "failed"])
+def test_unobserved_projects_hide_and_recover_without_duplicate_alerts(
+    database: Connection, status: Literal["success", "partial", "failed"]
+) -> None:
+    """Retrieval outcomes change visibility without rewriting official facts."""
+    original = observation()
+    second = observation(
+        source_project_id="official-02", scheme="pr1ma", district="Klang"
+    )
+    initial_run = save_run(database, [original, second])
+    later = CHECKED_AT + timedelta(days=1)
+    observed = [] if status == "failed" else [replace(original, observed_at=later)]
+
+    save_run(database, observed, status)
+
+    expected_status = "missing" if status == "success" else "error"
+    assert fetch_rows(
+        database,
+        "SELECT retrieval_status, application_status, last_seen, "
+        "LOWER(CONVERT(varchar(36), last_run_id)) FROM dbo.projects "
+        "WHERE source_project_id = 'official-02'",
+    ) == [(expected_status, "open", utc_timestamp(CHECKED_AT), initial_run)]
+    assert [project["source_project_id"] for project in search_projects(database)] == (
+        [] if status == "failed" else ["official-01"]
+    )
+    assert list_filters(database) == (
+        {"schemes": [], "areas": []}
+        if status == "failed"
+        else {"schemes": ["rumah_selangorku"], "areas": ["Petaling", "Selangor"]}
+    )
+
+    save_run(
+        database,
+        [replace(project, observed_at=later) for project in (original, second)],
+    )
+
+    assert {project["source_project_id"] for project in search_projects(database)} == {
+        "official-01",
+        "official-02",
+    }
+    assert "Klang" in list_filters(database)["areas"]
+    assert fetch_rows(database, "SELECT retrieval_status FROM dbo.projects") == [
+        ("success",),
+        ("success",),
+    ]
+    assert fetch_rows(database, "SELECT history_id FROM dbo.project_history") == []
+    assert (
+        fetch_rows(database, "SELECT notification_id FROM dbo.project_notifications")
+        == []
+    )
+
+
+def test_retrieval_failure_does_not_hide_another_source(database: Connection) -> None:
+    """A failed portal leaves other schemes' successfully checked projects visible."""
+    save_run(database, [observation()])
+    persist_collection(
+        database,
+        source="another_portal",
+        observations=[observation(scheme="pr1ma")],
+        started_at=CHECKED_AT,
+        finished_at=CHECKED_AT,
+        status="success",
+        commit_sha=COMMIT_SHA,
+    )
+
+    save_run(database, [], "failed")
+
+    assert [project["scheme"] for project in search_projects(database)] == ["pr1ma"]
+
+
 def test_pruning_keeps_recent_and_referenced_runs(database: Connection) -> None:
     """Only unreferenced runs older than six months are deleted."""
     first = save_run(database, [observation()])
@@ -397,7 +468,7 @@ def test_project_detail_and_history_match_persisted_changes(
     assert get_project_history(database, project_id + 1) is None
 
 
-def test_failed_collection_keeps_listing_and_successful_check_age(
+def test_failed_collection_hides_listing_and_keeps_successful_check_age(
     database: Connection,
 ) -> None:
     """Failed collection metadata does not change a project's last good check."""
@@ -412,7 +483,7 @@ def test_failed_collection_keeps_listing_and_successful_check_age(
         listing["last_seen"]
         == utc_timestamp(CHECKED_AT).replace(tzinfo=UTC).isoformat()
     )
-    assert len(search_projects(database)) == 1
+    assert search_projects(database) == []
 
 
 def test_failed_write_rolls_back_the_entire_run(database: Connection) -> None:
@@ -675,8 +746,9 @@ def test_rumawip_identity_rechecks_and_failures(
         )
         == rows
     )
-    assert len(search_projects(database)) == 1
-    assert search_projects(database)[0]["locality"] == "Kepong"
+    assert search_projects(database) == []
+    project_id = fetch_rows(database, "SELECT project_id FROM dbo.projects")[0][0]
+    assert get_project(database, project_id)["locality"] == "Kepong"
     assert fetch_rows(
         database,
         "SELECT status, observed_count FROM dbo.collection_runs "
@@ -1044,7 +1116,7 @@ def test_partial_baseline_and_failed_scrapes_create_no_false_alerts(
         fetch_rows(database, "SELECT notification_id FROM dbo.project_notifications")
         == []
     )
-    assert len(search_projects(database)) == 2  # noqa: PLR2004
+    assert search_projects(database) == []
 
 
 def test_delivery_failures_retry_without_resending_success(
@@ -1265,12 +1337,14 @@ def test_telegram_simulation_delivery(
         ("rejected-token", 2, "HTTPError"),
     ],
 )
-def test_quiet_day_simulation_retry_and_daily_limit(
+@pytest.mark.parametrize("status", ["success", "partial"])
+def test_quiet_day_simulation_retry_and_daily_limit(  # noqa: PLR0913 - delivery scenarios
     database: Connection,
     monkeypatch: pytest.MonkeyPatch,
     token: str,
     expected_attempts: int,
     expected_error: str | None,
+    status: str,
 ) -> None:
     """Real HTTP and SQL preserve quiet-day retries and limits across fresh reports."""
     base_url = os.environ.get("TELEGRAM_SIMULATION_URL")
@@ -1279,16 +1353,18 @@ def test_quiet_day_simulation_retry_and_daily_limit(
     monkeypatch.setattr("telegram_alerts.TELEGRAM_API", base_url)
     monkeypatch.setenv("TELEGRAM_SUBSCRIBER_BOT_TOKEN", token)
     monkeypatch.setenv("TELEGRAM_SUBSCRIBER_CHAT_ID", "test-channel")
-    report = RunReport(collections=[("official_portal", "success", [])])
+    collections = [
+        ("official_portal", status, []),
+        ("unavailable_portal", "failed", []),
+    ]
+    report = RunReport(collections=collections)
 
     deliver_project_alerts(database, report)
 
     assert report.quiet_day_delivery == (expected_error or "delivered")
     monkeypatch.setenv("TELEGRAM_SUBSCRIBER_BOT_TOKEN", "test-token")
-    deliver_project_alerts(
-        database, RunReport(collections=[("official_portal", "success", [])])
-    )
-    repeated = RunReport(collections=[("official_portal", "success", [])])
+    deliver_project_alerts(database, RunReport(collections=collections))
+    repeated = RunReport(collections=collections)
     deliver_project_alerts(database, repeated)
     assert repeated.quiet_day_delivery is None
     assert fetch_rows(
@@ -1309,7 +1385,7 @@ def test_quiet_day_simulation_retry_and_daily_limit(
     monkeypatch.setattr(
         "project_notifications.datetime", Mock(now=Mock(return_value=tomorrow))
     )
-    following_day = RunReport(collections=[("official_portal", "success", [])])
+    following_day = RunReport(collections=collections)
     deliver_project_alerts(database, following_day)
     assert following_day.quiet_day_delivery == "delivered"
     assert (

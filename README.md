@@ -25,7 +25,8 @@ A Telegram channel announces new openings and update changes to the projects.
 | Monitoring | Records logs, errors and SQL audits. |
 | Deployment | GitHub Actions deploys the app; Terraform manages Azure resources. |
 
-Only confirmed-open projects appear. Failed checks keep the last successful data.
+Only confirmed-open projects with a successful retrieval appear. Failed or missing
+projects are hidden until successfully checked again; their stored facts and history remain.
 Missing details stay unknown; projects without coordinates still appear in the list.
 
 ## Local flow

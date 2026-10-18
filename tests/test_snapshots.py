@@ -92,10 +92,10 @@ def test_sql_read_failure_never_replaces_snapshot(
 
 
 @pytest.mark.parametrize("all_failed", [True, False])
-def test_collection_publishes_only_when_a_source_succeeds(
+def test_collection_publishes_even_when_all_sources_fail(
     monkeypatch: pytest.MonkeyPatch, *, all_failed: bool
 ) -> None:
-    """A total outage keeps the old blob; partial source coverage still publishes."""
+    """Publish retrieval failures so unverified projects leave the dashboard."""
     for module in (
         collection.rumah_selangorku,
         collection.rumawip,
@@ -115,10 +115,7 @@ def test_collection_publishes_only_when_a_source_succeeds(
 
     collection.collect_all(connection, "test-commit")
 
-    if all_failed:
-        publisher.assert_not_called()
-    else:
-        publisher.assert_called_once_with(connection)
+    publisher.assert_called_once_with(connection)
 
 
 def test_storage_failure_does_not_stop_project_delivery(

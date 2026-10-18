@@ -117,7 +117,7 @@ def deliver_project_alerts(
     if (
         report is not None
         and report.collections
-        and all(status == "success" for _, status, _ in report.collections)
+        and any(status != "failed" for _, status, _ in report.collections)
     ):
         deliver_quiet_day_message(connection, token, chat_id, report)
 

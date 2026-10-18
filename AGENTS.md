@@ -108,7 +108,9 @@ housing applications or determine official eligibility.
   official status or application dates; treat ambiguous status as unknown.
 - Keep missing values unknown. Do not infer prices, eligibility, deadlines, or
   precise locations from unrelated projects.
-- Preserve the last successful results when collection fails and show their age.
+- Preserve the last successful facts and history when collection fails. Mark
+  unobserved projects as missing or error and hide them from discovery until a
+  successful observation restores them; do not change their application status.
 - Respect portal terms, robots.txt, and rate limits. Prefer official public APIs
   when available. Do not bypass authentication, CAPTCHAs, or anti-bot protections.
 - Verify current portal URLs, status meanings, and eligibility rules against

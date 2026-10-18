@@ -63,7 +63,7 @@ INSERT_PROJECT = (
 )
 UPDATE_PROJECT = (
     f"UPDATE dbo.projects SET {', '.join(name + ' = ?' for name in PROJECT_COLUMNS)}, "  # nosec B608 # noqa: S608
-    "last_seen = ?, last_run_id = ? WHERE project_id = ?"
+    "last_seen = ?, last_run_id = ?, retrieval_status = 'success' WHERE project_id = ?"
 )
 
 
@@ -171,6 +171,11 @@ def persist_collection(  # noqa: PLR0913 - explicit collection metadata
             )
             for observation in successful:
                 save_observation(cursor, source, run_id, observation, notify=notify)
+            cursor.execute(
+                "UPDATE dbo.projects SET retrieval_status = ? "
+                "WHERE source = ? AND last_run_id <> ?",
+                ("missing" if status == "success" else "error", source, run_id),
+            )
             if not notify and status == "success":
                 cursor.execute(
                     "INSERT dbo.notification_baselines (source) VALUES (?)", (source,)

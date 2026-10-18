@@ -18,6 +18,7 @@ def test_search_projects_applies_combined_filters_to_open_records() -> None:
 
     sql, parameters = cursor.execute.call_args.args
     assert "application_status = ?" in sql
+    assert "retrieval_status = 'success'" in sql
     assert "scheme = ?" in sql
     assert "state LIKE ? OR district LIKE ? OR locality LIKE ?" in sql
     assert "name LIKE ? OR state LIKE ? OR district LIKE ? OR locality LIKE ?" in sql

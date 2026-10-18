@@ -278,11 +278,41 @@ def test_no_pending_projects_sends_no_subscriber_message(
     assert connection.commit.call_count == 2  # noqa: PLR2004
 
 
-@pytest.mark.parametrize("status", ["partial", "failed"])
-def test_incomplete_collection_cannot_claim_no_updates(
-    monkeypatch: pytest.MonkeyPatch, status: str
+@pytest.mark.parametrize(
+    "statuses", [("success", "partial"), ("success", "failed"), ("partial",)]
+)
+def test_successful_retrievals_send_quiet_day_despite_collection_errors(
+    monkeypatch: pytest.MonkeyPatch, statuses: tuple[str, ...]
 ) -> None:
-    """A failed source is not evidence that there are no new project openings."""
+    """Incomplete sources do not block messages based on successful retrievals."""
+    monkeypatch.setenv("TELEGRAM_SUBSCRIBER_BOT_TOKEN", "token")
+    monkeypatch.setenv("TELEGRAM_SUBSCRIBER_CHAT_ID", "chat")
+    connection = MagicMock()
+    cursor = connection.cursor.return_value.__enter__.return_value
+    cursor.fetchone.return_value = None
+    cursor.fetchall.return_value = []
+    sender = Mock()
+    sender.return_value.json.return_value = {"ok": True, "result": {"message_id": 123}}
+    monkeypatch.setattr(project_notifications, "send_message", sender)
+    report = RunReport(
+        collections=[(str(index), status, []) for index, status in enumerate(statuses)]
+    )
+
+    project_notifications.deliver_project_alerts(connection, report)
+
+    sender.assert_called_once()
+    message = sender.call_args.args[2]
+    assert "No new project openings or project updates found today." in message
+    assert "partial" not in message
+    assert "failed" not in message
+    assert report.quiet_day_delivery == "delivered"
+
+
+@pytest.mark.parametrize("statuses", [("failed", "failed"), ()])
+def test_no_successful_retrievals_cannot_send_quiet_day_message(
+    monkeypatch: pytest.MonkeyPatch, statuses: tuple[str, ...]
+) -> None:
+    """Do not claim a daily check when nothing could be retrieved."""
     monkeypatch.setenv("TELEGRAM_SUBSCRIBER_BOT_TOKEN", "token")
     monkeypatch.setenv("TELEGRAM_SUBSCRIBER_CHAT_ID", "chat")
     connection = MagicMock()
@@ -291,7 +321,9 @@ def test_incomplete_collection_cannot_claim_no_updates(
     cursor.fetchall.return_value = []
     sender = Mock()
     monkeypatch.setattr(project_notifications, "send_message", sender)
-    report = RunReport(collections=[("pr1ma", "success", []), ("rumawip", status, [])])
+    report = RunReport(
+        collections=[(str(index), status, []) for index, status in enumerate(statuses)]
+    )
 
     project_notifications.deliver_project_alerts(connection, report)
 
