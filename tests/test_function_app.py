@@ -102,12 +102,12 @@ def test_snapshot_unavailable_is_not_an_empty_list(
 
 
 def test_daily_collection_schedule() -> None:
-    """The host runs once at 01:00 UTC, with no deployment-startup collection."""
+    """The temporary test runs at 14:45 UTC without a deployment-startup run."""
     function = next(
         f for f in REGISTERED_FUNCTIONS if f.get_function_name() == "daily_collection"
     )
     trigger = json.loads(function.get_function_json())["bindings"][0]
-    assert trigger["schedule"] == "0 0 1 * * *"
+    assert trigger["schedule"] == "0 45 14 * * *"
     assert trigger["runOnStartup"] is False
     assert trigger["useMonitor"] is True
     assert function.get_settings_dict("retry_policy") == {

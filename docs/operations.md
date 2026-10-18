@@ -258,8 +258,11 @@ Inspect `collection_runs`, or `curl --fail http://localhost:7071/api/sources`,
 for each outcome. Repeating a collection is safe: stored identities prevent
 duplicates and unchanged observations add no history.
 
-In Azure, `daily_collection` runs at 09:00 MYT (`0 0 1 * * *` UTC) with startup
-execution disabled. No `TZ` or `WEBSITE_TIME_ZONE` is needed on Linux Flex
+The temporary verification schedule for `daily_collection` is **22:45 MYT**
+(`0 45 14 * * *` UTC), replacing the usual 09:00 MYT run. After verification,
+restore `0 0 1 * * *` in `src/function_app.py` and its schedule test, then redeploy.
+This temporary schedule repeats daily until reverted; it is not a one-time run.
+Startup execution remains disabled. No `TZ` or `WEBSITE_TIME_ZONE` is needed on Linux Flex
 Consumption. Failed timer invocations retry three times, 30 seconds apart, so a
 resuming SQL database does not lose the day's collection.
 

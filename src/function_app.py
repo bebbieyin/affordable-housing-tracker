@@ -22,11 +22,11 @@ app = func.FunctionApp(http_auth_level=func.AuthLevel.ANONYMOUS)
 
 
 @app.timer_trigger(
-    schedule="0 0 1 * * *", arg_name="timer", run_on_startup=False, use_monitor=True
+    schedule="0 45 14 * * *", arg_name="timer", run_on_startup=False, use_monitor=True
 )
 @app.retry(strategy="fixed_delay", max_retry_count="3", delay_interval="00:00:30")
 def daily_collection(timer: func.TimerRequest) -> None:
-    """Refresh stored projects every day at 09:00 Malaysian time."""
+    """Temporarily collect at 22:45 MYT; restore 01:00 UTC after verification."""
     if timer.past_due:
         logger.warning("Daily collection timer is past due")
     commit_sha = Path(__file__).with_name("deployed_commit.txt").read_text().strip()
