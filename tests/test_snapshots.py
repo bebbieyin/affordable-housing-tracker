@@ -23,6 +23,7 @@ PROJECT = {"project_id": 1, "name": "Stored home", "last_seen": "2026-10-16T01:0
 def no_run_cleanup(monkeypatch: pytest.MonkeyPatch) -> None:
     """Collection tests here use a mock connection, so skip SQL run cleanup."""
     monkeypatch.setattr(collection, "prune_collection_runs", Mock(return_value=0))
+    monkeypatch.setattr(runner, "deprecated_projects", Mock(return_value={}))
 
 
 def test_azure_storage_uses_managed_identity(monkeypatch: pytest.MonkeyPatch) -> None:

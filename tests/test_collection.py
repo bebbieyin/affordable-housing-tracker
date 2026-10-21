@@ -40,6 +40,14 @@ def no_run_cleanup(monkeypatch: pytest.MonkeyPatch) -> Mock:
     return cleanup
 
 
+@pytest.fixture(autouse=True)
+def no_deprecations(monkeypatch: pytest.MonkeyPatch) -> Mock:
+    """Collection parser tests use a mock connection, so skip deprecation reads."""
+    deprecated = Mock(return_value={})
+    monkeypatch.setattr(runner, "deprecated_projects", deprecated)
+    return deprecated
+
+
 def fixture(source: str, name: str) -> str:
     """Read a saved public portal fixture."""
     return FIXTURES.joinpath(source, name + ".html").read_text()

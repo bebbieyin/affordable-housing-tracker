@@ -246,6 +246,7 @@ def test_full_collection_sends_only_one_developer_message(
             module, "collect_projects", Mock(return_value=CollectionResult())
         )
     monkeypatch.setattr(runner, "persist_collection", Mock(return_value="run-id"))
+    monkeypatch.setattr(runner, "deprecated_projects", Mock(return_value={}))
     connection = MagicMock()
     cursor = connection.cursor.return_value.__enter__.return_value
     cursor.fetchall.return_value = [

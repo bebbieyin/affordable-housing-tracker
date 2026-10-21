@@ -67,6 +67,10 @@ UPDATE_PROJECT = (
 )
 
 
+# Consecutive unsuccessful runs before a still-failing project stops alerting.
+DEPRECATION_RUNS = 3
+
+
 def utc_timestamp(value: datetime) -> datetime:
     """Require timezone-aware timestamps and store UTC in SQL datetime2."""
     if value.tzinfo is None:
@@ -171,10 +175,24 @@ def persist_collection(  # noqa: PLR0913 - explicit collection metadata
             )
             for observation in successful:
                 save_observation(cursor, source, run_id, observation, notify=notify)
+            unobserved = "missing" if status == "success" else "error"
+            # Deprecated projects stay deprecated until observed or no longer listed.
             cursor.execute(
                 "UPDATE dbo.projects SET retrieval_status = ? "
-                "WHERE source = ? AND last_run_id <> ?",
-                ("missing" if status == "success" else "error", source, run_id),
+                "WHERE source = ? AND last_run_id <> ? "
+                "AND (? = 'missing' OR retrieval_status <> 'deprecated')",
+                (unobserved, source, run_id, unobserved),
+            )
+            cursor.execute(
+                "UPDATE project SET retrieval_status = 'deprecated' "
+                "FROM dbo.projects AS project "
+                "JOIN dbo.collection_runs AS observed "
+                "ON observed.run_id = project.last_run_id "
+                "WHERE project.source = ? AND project.retrieval_status = 'error' "
+                "AND (SELECT COUNT(*) FROM dbo.collection_runs AS later "
+                "WHERE later.source = project.source "
+                "AND later.started_at > observed.started_at) >= ?",
+                (source, DEPRECATION_RUNS),
             )
             if not notify and status == "success":
                 cursor.execute(
@@ -185,6 +203,22 @@ def persist_collection(  # noqa: PLR0913 - explicit collection metadata
         connection.rollback()
         raise
     return run_id
+
+
+def deprecated_projects(connection: Connection, source: str) -> dict[str, bool]:
+    """Map deprecated source URLs to whether the latest run deprecated them."""
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT project.source_url, COUNT(*) FROM dbo.projects AS project "
+            "JOIN dbo.collection_runs AS observed "
+            "ON observed.run_id = project.last_run_id "
+            "JOIN dbo.collection_runs AS later ON later.source = project.source "
+            "AND later.started_at > observed.started_at "
+            "WHERE project.source = ? AND project.retrieval_status = 'deprecated' "
+            "GROUP BY project.source_url",
+            (source,),
+        )
+        return {url: runs == DEPRECATION_RUNS for url, runs in cursor.fetchall()}
 
 
 def prune_collection_runs(connection: Connection, now: datetime) -> int:

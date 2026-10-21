@@ -8,7 +8,12 @@ from decimal import InvalidOperation
 from mssql_python import Connection
 
 from collectors.normalization import normalize_observation
-from persistence import ProjectObservation, persist_collection
+from persistence import (
+    DEPRECATION_RUNS,
+    ProjectObservation,
+    deprecated_projects,
+    persist_collection,
+)
 from telegram_alerts import RunReport, send_collection_alert
 
 
@@ -55,5 +60,22 @@ def run_collections(
             commit_sha=commit_sha,
             error="\n".join(errors) or None,
         )
+        errors = alert_errors(errors, deprecated_projects(connection, source))
+        if status != "failed":
+            status = "partial" if errors else "success"
         send_collection_alert(source, status, errors, report=report)
     return run_ids
+
+
+def alert_errors(errors: Sequence[str], deprecated: dict[str, bool]) -> list[str]:
+    """Report a deprecated project's error once, then keep it out of alerts."""
+    alerted = []
+    for error in errors:
+        url = error.removeprefix("Project ").split(": ", 1)[0]
+        if not error.startswith("Project ") or url not in deprecated:
+            alerted.append(error)
+        elif deprecated[url]:
+            alerted.append(
+                f"Marked deprecated after {DEPRECATION_RUNS} failed runs — {error}"
+            )
+    return alerted

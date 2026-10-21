@@ -36,6 +36,14 @@ def no_telegram(monkeypatch: pytest.MonkeyPatch) -> Mock:
     return alert
 
 
+@pytest.fixture(autouse=True)
+def no_deprecations(monkeypatch: pytest.MonkeyPatch) -> Mock:
+    """Collector tests use a mock connection, so report no deprecated projects."""
+    deprecated = Mock(return_value={})
+    monkeypatch.setattr(runner, "deprecated_projects", deprecated)
+    return deprecated
+
+
 def response(body: str, status: int = HTTPStatus.OK) -> requests.Response:
     """Build an offline HTTP response without contacting any source."""
     result = requests.Response()
@@ -469,3 +477,52 @@ def test_database_failure_is_not_misreported_as_a_portal_failure(
             [("rumah_selangorku", Mock(return_value=CollectionResult()))],
             COMMIT_SHA,
         )
+
+
+def test_deprecated_project_errors_are_reported_once(
+    monkeypatch: pytest.MonkeyPatch, no_telegram: Mock, no_deprecations: Mock
+) -> None:
+    """A newly deprecated error is named once; older ones no longer alert."""
+    writer = Mock(return_value="partial-run")
+    monkeypatch.setattr(runner, "persist_collection", writer)
+    newly = "Project https://official.example/projects/02: HTTPError: 503"
+    older = "Project https://official.example/projects/03: HTTPError: 503"
+    other = "Catalogue https://official.example/projects: HTTPError: 503"
+    no_deprecations.return_value = {
+        "https://official.example/projects/02": True,
+        "https://official.example/projects/03": False,
+    }
+    collect = Mock(
+        return_value=CollectionResult(
+            observations=(observation(),), errors=(newly, older, other)
+        )
+    )
+
+    run_collections(Mock(), [("rumah_selangorku", collect)], COMMIT_SHA)
+
+    assert writer.call_args.kwargs["status"] == "partial"
+    assert writer.call_args.kwargs["error"] == f"{newly}\n{older}\n{other}"
+    no_telegram.assert_called_once_with(
+        "rumah_selangorku",
+        "partial",
+        [f"Marked deprecated after 3 failed runs — {newly}", other],
+        report=None,
+    )
+
+
+def test_only_deprecated_errors_report_success(
+    monkeypatch: pytest.MonkeyPatch, no_telegram: Mock, no_deprecations: Mock
+) -> None:
+    """A run whose only errors are known deprecated projects stops alerting."""
+    writer = Mock(return_value="partial-run")
+    monkeypatch.setattr(runner, "persist_collection", writer)
+    error = "Project https://official.example/projects/03: HTTPError: 503"
+    no_deprecations.return_value = {"https://official.example/projects/03": False}
+    collect = Mock(
+        return_value=CollectionResult(observations=(observation(),), errors=(error,))
+    )
+
+    run_collections(Mock(), [("rumah_selangorku", collect)], COMMIT_SHA)
+
+    assert writer.call_args.kwargs["status"] == "partial"
+    no_telegram.assert_called_once_with("rumah_selangorku", "success", [], report=None)
