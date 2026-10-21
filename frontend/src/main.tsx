@@ -534,9 +534,11 @@ function App() {
         <section className="telegram-section" aria-labelledby="telegram-title">
           <div>
             <h2 id="telegram-title">Stay updated on Telegram</h2>
-            <p>Join the Rumah Watch group for housing news and updates.</p>
+            <p>Join the Rumah Watch channel for new housing openings, price changes, and deadline updates.</p>
           </div>
-          <span className="telegram-status">Group link coming soon</span>
+          <a className="primary-button" href="https://t.me/+z8KhUVC7OnBkYjA1" target="_blank" rel="noreferrer">
+            Join Telegram alerts ↗
+          </a>
         </section>
       </main>
       <footer>

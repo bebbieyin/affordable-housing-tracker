@@ -119,14 +119,12 @@ def test_daily_collection_schedule() -> None:
 
 
 @pytest.mark.parametrize("failure", [None, RuntimeError("SQL unavailable")])
-def test_daily_collection_closes_connection(
+def test_daily_collection_runs_shared_pipeline(
     monkeypatch: pytest.MonkeyPatch, failure: Exception | None
 ) -> None:
-    """Scheduled runs use the packaged revision and close SQL even on failure."""
-    connection = Mock()
+    """Scheduled runs pass the packaged revision to the shared pipeline."""
     collector = Mock(side_effect=failure, return_value={"pr1ma": "run-id"})
-    monkeypatch.setattr(function_app, "connect_database", Mock(return_value=connection))
-    monkeypatch.setattr(function_app, "collect_all", collector)
+    monkeypatch.setattr(function_app, "run_collection", collector)
     monkeypatch.setattr(Path, "read_text", Mock(return_value="a" * 40))
     timer = Mock(past_due=False)
     if failure is None:
@@ -134,8 +132,21 @@ def test_daily_collection_closes_connection(
     else:
         with pytest.raises(RuntimeError, match="SQL unavailable"):
             function_app.daily_collection(timer)
-    collector.assert_called_once_with(connection, "a" * 40)
-    connection.close.assert_called_once()
+    collector.assert_called_once_with("a" * 40)
+
+
+def test_daily_collection_alerts_when_revision_cannot_be_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A startup failure alerts the operator before SQL or collection begins."""
+    monkeypatch.setattr(
+        Path, "read_text", Mock(side_effect=FileNotFoundError("private"))
+    )
+    alert = Mock()
+    monkeypatch.setattr(function_app, "send_run_failure", alert)
+    with pytest.raises(FileNotFoundError):
+        function_app.daily_collection(Mock(past_due=False))
+    assert alert.call_args.args[0] == "Loading deployed revision"
 
 
 @pytest.mark.parametrize(

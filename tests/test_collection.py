@@ -236,7 +236,96 @@ def test_failed_run_cleanup_does_not_stop_alert_delivery(
     no_run_cleanup.side_effect = OperationalError("timeout", "private details")
     delivery = Mock()
     monkeypatch.setattr(collection, "deliver_project_alerts", delivery)
-    monkeypatch.setattr(collection, "send_run_report", Mock())
+    summary = Mock()
+    monkeypatch.setattr(collection, "send_run_report", summary)
 
     assert list(collection.collect_all(Mock(), COMMIT_SHA)) == SOURCES
     delivery.assert_called_once()
+    assert summary.call_args.args[0].failures == [
+        ("Collection history cleanup", "OperationalError")
+    ]
+
+
+@pytest.mark.parametrize("stage", ["connection", "cleanup"])
+def test_sql_lifecycle_failures_alert_without_database_access(
+    monkeypatch: pytest.MonkeyPatch, stage: str
+) -> None:
+    """Startup and close errors alert independently of the SQL connection."""
+    error = OperationalError("timeout", "private connection details")
+    connection = Mock()
+    connector = Mock(return_value=connection)
+    if stage == "connection":
+        connector.side_effect = error
+    else:
+        connection.close.side_effect = error
+    monkeypatch.setattr(collection, "connect_database", connector)
+    collect = Mock(return_value={})
+    monkeypatch.setattr(collection, "collect_all", collect)
+    alert = Mock()
+    monkeypatch.setattr(collection, "send_run_failure", alert)
+
+    with pytest.raises(OperationalError):
+        collection.run_collection(COMMIT_SHA)
+
+    alert.assert_called_once_with(
+        "SQL connection" if stage == "connection" else "SQL connection cleanup", error
+    )
+    if stage == "connection":
+        collect.assert_not_called()
+    else:
+        connection.close.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    ("operation", "stage"),
+    [
+        ("run_collections", "Portal collection and SQL persistence"),
+        ("publish_snapshot", "Listings snapshot update"),
+        ("prune_collection_runs", "Collection history cleanup"),
+        ("deliver_project_alerts", "Subscriber alert delivery"),
+    ],
+)
+def test_unexpected_pipeline_failures_still_send_summary(
+    monkeypatch: pytest.MonkeyPatch, operation: str, stage: str
+) -> None:
+    """Any interrupted stage reports safe failure details in its summary."""
+    results = {"pr1ma": "run-id"}
+    monkeypatch.setattr(collection, "run_collections", Mock(return_value=results))
+    monkeypatch.setattr(collection, "deliver_project_alerts", Mock())
+    monkeypatch.setattr(
+        collection, operation, Mock(side_effect=RuntimeError("private secret"))
+    )
+    summary = Mock()
+    monkeypatch.setattr(collection, "send_run_report", summary)
+
+    with pytest.raises(RuntimeError, match="private secret"):
+        collection.collect_all(Mock(), COMMIT_SHA)
+
+    summary.assert_called_once()
+    assert summary.call_args.args[0].failures == [(stage, "RuntimeError")]
+
+
+def test_interrupted_persistence_reports_previous_source_results(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Already committed sources remain visible when the next source cannot save."""
+    install_portals(monkeypatch)
+    monkeypatch.setattr(
+        runner,
+        "persist_collection",
+        Mock(side_effect=["saved-run", OperationalError("timeout", "private")]),
+    )
+    summary = Mock()
+    monkeypatch.setattr(collection, "send_run_report", summary)
+    delivery = Mock()
+    monkeypatch.setattr(collection, "deliver_project_alerts", delivery)
+
+    with pytest.raises(OperationalError):
+        collection.collect_all(Mock(), COMMIT_SHA)
+
+    report = summary.call_args.args[0]
+    assert report.collections == [("rumah_selangorku", "success", [])]
+    assert report.failures == [
+        ("Portal collection and SQL persistence", "OperationalError")
+    ]
+    delivery.assert_not_called()

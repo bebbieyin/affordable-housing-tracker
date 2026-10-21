@@ -11,6 +11,40 @@ import requests
 TELEGRAM_API = "https://api.telegram.org"
 MAX_MESSAGE_LENGTH = 4096
 TIMEOUT = (5, 20)
+RUN_FAILURE_MESSAGES = {
+    "SQL connection": (
+        "Database unavailable\n"
+        "❌ Could not connect to the database.\n"
+        "This update could not start. The website still shows its saved listings."
+    ),
+    "Portal collection and SQL persistence": (
+        "Collection or saving fails\n"
+        "❌ Could not finish collecting and saving listings.\n"
+        "Some projects may not have been updated. "
+        "The website still shows its saved listings."
+    ),
+    "Listings snapshot update": (
+        "Website update fails\n"
+        "❌ Could not refresh the website listings.\n"
+        "Visitors still see the previous saved listings."
+    ),
+    "Collection history cleanup": (
+        "Cleanup fails\n⚠️ Could not delete old collection logs."
+    ),
+    "Subscriber alert delivery": (
+        "Project alerts fail\n"
+        "❌ Could not finish sending project alerts.\n"
+        "Some alerts may not have been sent."
+    ),
+    "SQL connection cleanup": (
+        "Cleanup fails\n⚠️ Could not close the database connection."
+    ),
+    "Loading deployed revision": (
+        "App startup fails\n"
+        "❌ The housing update could not start.\n"
+        "The app could not load a required file."
+    ),
+}
 
 logger = logging.getLogger(__name__)
 
@@ -23,6 +57,18 @@ class RunReport:
     deliveries: list[tuple[int, str | None]] = field(default_factory=list)
     snapshot_error: str | None = None
     quiet_day_delivery: str | None = None
+    failures: list[tuple[str, str]] = field(default_factory=list)
+
+
+def send_run_failure(stage: str, error: Exception) -> None:
+    """Report a run failure without SQL access or sensitive exception details."""
+    send_logs_message(run_failure_message(stage, type(error).__name__), [])
+
+
+def run_failure_message(stage: str, error_type: str) -> str:
+    """Explain the impact in Telegram and keep technical error types in Azure logs."""
+    logger.error("%s failed: %s", stage, error_type)
+    return RUN_FAILURE_MESSAGES[stage]
 
 
 def send_message(
@@ -85,7 +131,8 @@ def send_subscriber_delivery_alert(
 
 def send_run_report(report: RunReport) -> None:
     """Send a developer summary, followed by collection errors when present."""
-    text = "📋 Daily developer summary\n\n"
+    divider = "\n──────────\n\n"
+    text = "📋 Daily developer summary\n" + divider
     bold_spans = []
     for source, status, errors in report.collections:
         icon = {"success": "✅", "partial": "⚠️", "failed": "❌"}[status]
@@ -95,10 +142,16 @@ def send_run_report(report: RunReport) -> None:
         if errors:
             text += f"🔎 Errors recorded: {len(errors)}\n"
     if report.snapshot_error:
-        text += f"\n❌ Listings snapshot update failed: {report.snapshot_error}\n"
+        text += (
+            divider
+            + run_failure_message("Listings snapshot update", report.snapshot_error)
+            + "\n"
+        )
+    for stage, error_type in report.failures:
+        text += divider + run_failure_message(stage, error_type) + "\n"
     failed = [(identifier, error) for identifier, error in report.deliveries if error]
     delivered = len(report.deliveries) - len(failed)
-    text += f"\n📨 Project alerts: {delivered} delivered, {len(failed)} failed"
+    text += divider + f"📨 Project alerts: {delivered} delivered, {len(failed)} failed"
     if report.quiet_day_delivery is not None:
         text += f"\n📨 Quiet-day subscriber message: {report.quiet_day_delivery}"
     for identifier, error in failed:

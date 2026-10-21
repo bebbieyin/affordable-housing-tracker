@@ -434,6 +434,19 @@ subscriptions are not implemented.
   commands still report their individual source result. Logs-bot failures do not
   stop collection or delivery. Telegram summaries are capped at 4,096 characters;
   full errors and delivery results remain in SQL.
+- Scheduled and manual full collections also alert the operator when SQL cannot
+  connect or close. Scheduled startup failures loading the deployed revision are
+  reported too. If collection, SQL persistence, snapshot publication, cleanup, or
+  subscriber delivery stops unexpectedly, the summary includes the failed stage
+  and any source results already recorded. Cleanup failures are reported without
+  blocking subscriber delivery. Failure messages explain the problem and its
+  impact in plain language; technical exception types stay in Azure logs and
+  credentials are omitted. Fatal errors still fail
+  the invocation so the scheduled retry policy applies; retries can produce
+  another operator alert. These alerts do not depend on SQL being available.
+- In-process alerts cannot report a timer that never runs, a terminated process,
+  or an unavailable operator Telegram bot. Telegram delivery failures are logged
+  in Azure; an independent monitor is needed to alert on those cases.
 - Developer delivery totals count project alerts inside the subscriber digest,
   rather than the number of Telegram messages.
 - Known limit: a subscriber digest exceeding Telegram's 4,096-character limit is

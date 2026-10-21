@@ -157,11 +157,11 @@ def test_run_report_combines_source_results_and_delivery_counts(post: Mock) -> N
     body = post.call_args_list[0].kwargs["json"]
     assert body["text"] == (
         "🕒 Time: 2026-10-17 09:00:00 MYT (UTC+08:00)\n"
-        "📋 Daily developer summary\n\n"
+        "📋 Daily developer summary\n\n──────────\n\n"
         "✅ Collection success for pr1ma\n"
         "⚠️ Collection partial for rumawip\n🔎 Errors recorded: 1\n"
         "❌ Collection failed for residensi_madani\n🔎 Errors recorded: 1\n"
-        "\n📨 Project alerts: 1 delivered, 1 failed\n"
+        "\n──────────\n\n📨 Project alerts: 1 delivered, 1 failed\n"
         "❌ Failed notification 8: ConnectionError"
     )
     encoded = body["text"].encode("utf-16-le")
@@ -273,3 +273,28 @@ def test_full_collection_sends_only_one_developer_message(
     assert "2 delivered, 0 failed" in summary
     assert "private-token" not in summary
     assert "Applications open" not in summary
+
+
+def test_run_failure_omits_sensitive_exception_details(post: Mock) -> None:
+    """Startup alerts need no SQL and cannot expose exception credentials."""
+    telegram_alerts.send_run_failure("SQL connection", RuntimeError("private-token"))
+    text = post.call_args.kwargs["json"]["text"]
+    assert "Could not connect to the database." in text
+    assert "The website still shows its saved listings." in text
+    assert "RuntimeError" not in text
+    assert "private-token" not in text
+
+
+def test_run_report_includes_failed_pipeline_stage(post: Mock) -> None:
+    """An aborted stage cannot be mistaken for a complete successful run."""
+    telegram_alerts.send_run_report(
+        telegram_alerts.RunReport(
+            collections=[("pr1ma", "success", [])],
+            failures=[("Subscriber alert delivery", "OperationalError")],
+        )
+    )
+    text = post.call_args.kwargs["json"]["text"]
+    assert "Collection success for pr1ma" in text
+    assert "Could not finish sending project alerts." in text
+    assert "Some alerts may not have been sent." in text
+    assert "OperationalError" not in text
