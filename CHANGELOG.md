@@ -1,3 +1,10 @@
+## [1.15.1](https://github.com/bebbieyin/affordable-housing-tracker/compare/v1.15.0...v1.15.1) (2026-10-21)
+
+
+### Bug Fixes
+
+* report collection failures and enable Telegram channel link ([7f51f41](https://github.com/bebbieyin/affordable-housing-tracker/commit/7f51f413c1305fef89181b66ccff02196deee961))
+
 # [1.15.0](https://github.com/bebbieyin/affordable-housing-tracker/compare/v1.14.1...v1.15.0) (2026-10-21)
 
 
