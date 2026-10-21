@@ -116,6 +116,12 @@ Only open projects with successful retrievals appear in the list, map and filter
 the next successful observation restores visibility if the project is still open.
 Restoring visibility alone does not send another opening alert.
 
+A project that stays `error` for three source runs in a row becomes `deprecated`.
+The developer summary names its error once on that run, then leaves it out; the
+run row in SQL still keeps the full error text and `partial` status. Deprecated
+projects stay hidden. The next successful observation sets them back to `success`
+as the same project, and a complete run that no longer lists them sets `missing`.
+
 Collections publish the filtered listings even when every source fails, so
 unverified projects are hidden in the website snapshot too. Failed SQL reads or
 uploads do not delete the previous blob. Publication failures are logged and included in the operator's

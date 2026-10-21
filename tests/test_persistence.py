@@ -27,6 +27,7 @@ from listings import (
 )
 from persistence import (
     ProjectObservation,
+    deprecated_projects,
     persist_collection,
     prune_collection_runs,
     utc_timestamp,
@@ -93,14 +94,15 @@ def save_run(
     connection: Connection,
     observations: Sequence[ProjectObservation],
     status: Literal["success", "partial", "failed"] = "success",
+    checked_at: datetime = CHECKED_AT,
 ) -> str:
     """Persist a collection with known UTC timestamps and code version."""
     return persist_collection(
         connection,
         source="official_portal",
         observations=observations,
-        started_at=CHECKED_AT - timedelta(minutes=1),
-        finished_at=CHECKED_AT + timedelta(minutes=1),
+        started_at=checked_at - timedelta(minutes=1),
+        finished_at=checked_at + timedelta(minutes=1),
         status=status,
         error=None if status == "success" else "Portal collection incomplete",
         commit_sha=COMMIT_SHA,
@@ -128,6 +130,7 @@ def test_migrations_are_repeatable(database: Connection) -> None:
         ("008_notification_alert_type.sql",),
         ("009_subscriber_daily_checks.sql",),
         ("010_project_retrieval_status.sql",),
+        ("011_project_retrieval_status_deprecated.sql",),
     ]
     assert len(fetch_rows(database, "SELECT name FROM sys.tables")) == 7  # noqa: PLR2004
 
@@ -349,6 +352,73 @@ def test_unobserved_projects_hide_and_recover_without_duplicate_alerts(
         fetch_rows(database, "SELECT notification_id FROM dbo.project_notifications")
         == []
     )
+
+
+def test_repeatedly_unobserved_project_is_deprecated_and_recovers(
+    database: Connection,
+) -> None:
+    """Three unsuccessful runs deprecate a project; observing it restores it quietly."""
+    original = observation()
+    second = observation(
+        source_project_id="official-02",
+        source_url="https://official.example/projects/02",
+    )
+    save_run(database, [original, second])
+    expected = ["error", "error", "deprecated", "deprecated"]
+    newly = [None, None, True, False]
+    for day in range(1, 5):
+        later = CHECKED_AT + timedelta(days=day)
+        save_run(database, [replace(original, observed_at=later)], "partial", later)
+        assert fetch_rows(
+            database,
+            "SELECT retrieval_status FROM dbo.projects "
+            "WHERE source_project_id = 'official-02'",
+        ) == [(expected[day - 1],)]
+        assert deprecated_projects(database, "official_portal") == (
+            {} if newly[day - 1] is None else {second.source_url: newly[day - 1]}
+        )
+
+    recovered = CHECKED_AT + timedelta(days=5)
+    save_run(
+        database,
+        [replace(project, observed_at=recovered) for project in (original, second)],
+        checked_at=recovered,
+    )
+
+    assert fetch_rows(database, "SELECT retrieval_status FROM dbo.projects") == [
+        ("success",),
+        ("success",),
+    ]
+    assert deprecated_projects(database, "official_portal") == {}
+    assert fetch_rows(database, "SELECT history_id FROM dbo.project_history") == []
+    assert (
+        fetch_rows(database, "SELECT notification_id FROM dbo.project_notifications")
+        == []
+    )
+
+
+def test_deprecated_project_no_longer_listed_becomes_missing(
+    database: Connection,
+) -> None:
+    """A fully successful run without the deprecated project marks it missing."""
+    original = observation()
+    second = observation(
+        source_project_id="official-02",
+        source_url="https://official.example/projects/02",
+    )
+    save_run(database, [original, second])
+    for day in range(1, 4):
+        later = CHECKED_AT + timedelta(days=day)
+        save_run(database, [replace(original, observed_at=later)], "partial", later)
+    later = CHECKED_AT + timedelta(days=4)
+
+    save_run(database, [replace(original, observed_at=later)], checked_at=later)
+
+    assert fetch_rows(
+        database,
+        "SELECT retrieval_status FROM dbo.projects "
+        "WHERE source_project_id = 'official-02'",
+    ) == [("missing",)]
 
 
 def test_retrieval_failure_does_not_hide_another_source(database: Connection) -> None:
