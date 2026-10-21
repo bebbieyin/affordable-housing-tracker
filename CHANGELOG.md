@@ -1,3 +1,10 @@
+# [1.15.0](https://github.com/bebbieyin/affordable-housing-tracker/compare/v1.14.1...v1.15.0) (2026-10-21)
+
+
+### Features
+
+* deprecate projects after three failed collection runs ([7280fef](https://github.com/bebbieyin/affordable-housing-tracker/commit/7280fef55ce272103189e72b1cef4518140c6e0b))
+
 ## [1.14.1](https://github.com/bebbieyin/affordable-housing-tracker/compare/v1.14.0...v1.14.1) (2026-10-18)
 
 
