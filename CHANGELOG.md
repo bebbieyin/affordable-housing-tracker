@@ -1,3 +1,10 @@
+## [1.15.2](https://github.com/bebbieyin/affordable-housing-tracker/compare/v1.15.1...v1.15.2) (2026-10-22)
+
+
+### Bug Fixes
+
+* CU-z8tj1hpcnw - make quiet-day Telegram deliveries optional ([7a8bae4](https://github.com/bebbieyin/affordable-housing-tracker/commit/7a8bae45499eb81a571a5cdc778b9971ddf00271))
+
 ## [1.15.1](https://github.com/bebbieyin/affordable-housing-tracker/compare/v1.15.0...v1.15.1) (2026-10-21)
 
 
