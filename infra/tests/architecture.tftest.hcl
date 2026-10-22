@@ -66,6 +66,14 @@ variables {
   infra_commit_sha    = "test-commit"
 }
 
+override_resource {
+  target          = azurerm_static_web_app.frontend
+  override_during = plan
+  values = {
+    default_host_name = "test.azurestaticapps.net"
+  }
+}
+
 run "cost_and_access_controls" {
   command = plan
 
