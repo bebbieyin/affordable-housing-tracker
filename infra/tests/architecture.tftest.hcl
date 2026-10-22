@@ -70,6 +70,15 @@ run "cost_and_access_controls" {
   command = plan
 
   assert {
+    condition = (
+      contains(azurerm_function_app_flex_consumption.api.site_config[0].cors[0].allowed_origins, "https://rumahwatch.com") &&
+      contains(azurerm_function_app_flex_consumption.api.site_config[0].cors[0].allowed_origins, "https://${azurerm_static_web_app.frontend.default_host_name}") &&
+      azurerm_function_app_flex_consumption.api.app_settings["FRONTEND_URL"] == "https://rumahwatch.com"
+    )
+    error_message = "The custom domain and Azure frontend must be allowed to load projects, and alerts must link to the custom domain."
+  }
+
+  assert {
     condition     = azurerm_function_app_flex_consumption.api.app_settings["TELEGRAM_QUIET_DAY_ENABLED"] == "false"
     error_message = "Quiet-day subscriber deliveries must be disabled by default."
   }

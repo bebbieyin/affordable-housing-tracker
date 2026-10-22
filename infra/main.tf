@@ -212,7 +212,7 @@ resource "azurerm_function_app_flex_consumption" "api" {
     SQL_DATABASE                              = azapi_resource.database.name
     AZURE_CLIENT_ID                           = azurerm_user_assigned_identity.functions.client_id
     INFRA_COMMIT_SHA                          = var.infra_commit_sha
-    FRONTEND_URL                              = "https://${azurerm_static_web_app.frontend.default_host_name}"
+    FRONTEND_URL                              = "https://rumahwatch.com"
     TELEGRAM_SUBSCRIBER_BOT_TOKEN             = var.telegram_subscriber_bot_token
     TELEGRAM_SUBSCRIBER_CHAT_ID               = var.telegram_subscriber_chat_id
     TELEGRAM_QUIET_DAY_ENABLED                = tostring(var.telegram_quiet_day_enabled)
@@ -225,7 +225,10 @@ resource "azurerm_function_app_flex_consumption" "api" {
     scm_minimum_tls_version                = "1.2"
     application_insights_connection_string = azurerm_application_insights.app.connection_string
     cors {
-      allowed_origins = ["https://${azurerm_static_web_app.frontend.default_host_name}"]
+      allowed_origins = [
+        "https://${azurerm_static_web_app.frontend.default_host_name}",
+        "https://rumahwatch.com",
+      ]
     }
   }
 
