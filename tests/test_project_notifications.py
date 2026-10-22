@@ -285,6 +285,7 @@ def test_successful_retrievals_send_quiet_day_despite_collection_errors(
     monkeypatch: pytest.MonkeyPatch, statuses: tuple[str, ...]
 ) -> None:
     """Incomplete sources do not block messages based on successful retrievals."""
+    monkeypatch.setenv("TELEGRAM_QUIET_DAY_ENABLED", "true")
     monkeypatch.setenv("TELEGRAM_SUBSCRIBER_BOT_TOKEN", "token")
     monkeypatch.setenv("TELEGRAM_SUBSCRIBER_CHAT_ID", "chat")
     connection = MagicMock()
@@ -313,6 +314,7 @@ def test_no_successful_retrievals_cannot_send_quiet_day_message(
     monkeypatch: pytest.MonkeyPatch, statuses: tuple[str, ...]
 ) -> None:
     """Do not claim a daily check when nothing could be retrieved."""
+    monkeypatch.setenv("TELEGRAM_QUIET_DAY_ENABLED", "true")
     monkeypatch.setenv("TELEGRAM_SUBSCRIBER_BOT_TOKEN", "token")
     monkeypatch.setenv("TELEGRAM_SUBSCRIBER_CHAT_ID", "chat")
     connection = MagicMock()
@@ -339,6 +341,7 @@ def test_quiet_day_uses_malaysia_date_and_records_delivery(
     monkeypatch.setattr(
         project_notifications, "datetime", Mock(now=Mock(return_value=checked_at))
     )
+    monkeypatch.setenv("TELEGRAM_QUIET_DAY_ENABLED", "true")
     monkeypatch.setenv("TELEGRAM_SUBSCRIBER_BOT_TOKEN", "token")
     monkeypatch.setenv("TELEGRAM_SUBSCRIBER_CHAT_ID", "chat")
     monkeypatch.setenv("FRONTEND_URL", "https://housing.example")
@@ -360,3 +363,31 @@ def test_quiet_day_uses_malaysia_date_and_records_delivery(
     assert "https://housing.example" in message
     assert cursor.execute.call_args.args[1] == (None, 123, None, date(2026, 10, 18))
     assert report.quiet_day_delivery == "delivered"
+
+
+@pytest.mark.parametrize("enabled", [None, "false", "true"])
+def test_quiet_day_delivery_setting(
+    monkeypatch: pytest.MonkeyPatch, enabled: str | None
+) -> None:
+    """Quiet-day confirmations are optional and disabled by default."""
+    if enabled is not None:
+        monkeypatch.setenv("TELEGRAM_QUIET_DAY_ENABLED", enabled)
+    monkeypatch.setenv("TELEGRAM_SUBSCRIBER_BOT_TOKEN", "token")
+    monkeypatch.setenv("TELEGRAM_SUBSCRIBER_CHAT_ID", "chat")
+    connection = MagicMock()
+    cursor = connection.cursor.return_value.__enter__.return_value
+    cursor.fetchone.return_value = None
+    cursor.fetchall.return_value = []
+    sender = Mock()
+    sender.return_value.json.return_value = {"ok": True, "result": {"message_id": 123}}
+    monkeypatch.setattr(project_notifications, "send_message", sender)
+    report = RunReport(collections=[("pr1ma", "success", [])])
+
+    project_notifications.deliver_project_alerts(connection, report)
+
+    if enabled == "true":
+        sender.assert_called_once()
+        assert report.quiet_day_delivery == "delivered"
+    else:
+        sender.assert_not_called()
+        assert report.quiet_day_delivery is None

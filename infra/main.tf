@@ -215,6 +215,7 @@ resource "azurerm_function_app_flex_consumption" "api" {
     FRONTEND_URL                              = "https://${azurerm_static_web_app.frontend.default_host_name}"
     TELEGRAM_SUBSCRIBER_BOT_TOKEN             = var.telegram_subscriber_bot_token
     TELEGRAM_SUBSCRIBER_CHAT_ID               = var.telegram_subscriber_chat_id
+    TELEGRAM_QUIET_DAY_ENABLED                = tostring(var.telegram_quiet_day_enabled)
     TELEGRAM_LOGS_BOT_TOKEN                   = var.telegram_logs_bot_token
     TELEGRAM_LOGS_CHAT_ID                     = var.telegram_logs_chat_id
   }

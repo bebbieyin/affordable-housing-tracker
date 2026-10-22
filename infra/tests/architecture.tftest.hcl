@@ -70,6 +70,11 @@ run "cost_and_access_controls" {
   command = plan
 
   assert {
+    condition     = azurerm_function_app_flex_consumption.api.app_settings["TELEGRAM_QUIET_DAY_ENABLED"] == "false"
+    error_message = "Quiet-day subscriber deliveries must be disabled by default."
+  }
+
+  assert {
     condition = (
       azapi_resource.snapshot_container.name == "snapshots" &&
       azapi_resource.snapshot_container.body.properties.publicAccess == "None"
@@ -137,4 +142,16 @@ run "reject_all_azure_access" {
     sql_operator_ipv4 = "0.0.0.0"
   }
   expect_failures = [var.sql_operator_ipv4]
+}
+
+
+run "enable_quiet_day_deliveries" {
+  command = plan
+  variables {
+    telegram_quiet_day_enabled = true
+  }
+  assert {
+    condition     = azurerm_function_app_flex_consumption.api.app_settings["TELEGRAM_QUIET_DAY_ENABLED"] == "true"
+    error_message = "The quiet-day setting must reach the Function App."
+  }
 }

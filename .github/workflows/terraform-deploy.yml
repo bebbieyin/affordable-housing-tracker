@@ -43,6 +43,7 @@ env:
   TF_VAR_sql_operator_ipv4: ${{ inputs.operator_ipv4 }}
   TF_VAR_telegram_subscriber_bot_token: ${{ secrets.TELEGRAM_SUBSCRIBER_BOT_TOKEN }}
   TF_VAR_telegram_subscriber_chat_id: ${{ secrets.TELEGRAM_SUBSCRIBER_CHAT_ID }}
+  TF_VAR_telegram_quiet_day_enabled: ${{ vars.TELEGRAM_QUIET_DAY_ENABLED || 'false' }}
   TF_VAR_telegram_logs_bot_token: ${{ secrets.TELEGRAM_LOGS_BOT_TOKEN }}
   TF_VAR_telegram_logs_chat_id: ${{ secrets.TELEGRAM_LOGS_CHAT_ID }}
   TF_IN_AUTOMATION: "true"
