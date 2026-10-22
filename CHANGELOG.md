@@ -1,3 +1,10 @@
+## [1.15.3](https://github.com/bebbieyin/affordable-housing-tracker/compare/v1.15.2...v1.15.3) (2026-10-22)
+
+
+### Bug Fixes
+
+* allow projects to load from rumahwatch.com ([dd0af9f](https://github.com/bebbieyin/affordable-housing-tracker/commit/dd0af9faceb95cc83886065d593a5a940a085114))
+
 ## [1.15.2](https://github.com/bebbieyin/affordable-housing-tracker/compare/v1.15.1...v1.15.2) (2026-10-22)
 
 
