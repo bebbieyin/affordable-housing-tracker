@@ -389,6 +389,7 @@ against a SQL Server container.
 | Setting | Purpose |
 | --- | --- |
 | `TELEGRAM_SUBSCRIBER_BOT_TOKEN`, `TELEGRAM_SUBSCRIBER_CHAT_ID` | Project alerts to one subscriber channel/group |
+| `TELEGRAM_QUIET_DAY_ENABLED` | Set `true` to enable quiet-day subscriber confirmations; `false` (default) disables them. For production, set the GitHub repository variable of the same name, then run and apply `just infra-plan`. Terraform maps it through `telegram_quiet_day_enabled`. Locally, set it in `.env` for manual collection or `src/local.settings.json` for Functions. |
 | `FRONTEND_URL` | Rumah Watch dashboard link in both opening and update alerts; Terraform sets the deployed website URL. Set this locally to include the link. |
 | `TELEGRAM_LOGS_BOT_TOKEN`, `TELEGRAM_LOGS_CHAT_ID` | Operator reports; legacy `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` still work |
 
@@ -409,8 +410,10 @@ subscriptions are not implemented.
   Both messages include a Malaysia date and time. Opening alerts use the label
   "New Project"; the official status must still be confirmed open. Each project
   keeps its name, scheme, area and official link. Empty categories send nothing.
-  When at least one source succeeds or returns partial results and there are no
-  pending alerts or alerts delivered that Malaysia day, subscribers receive a daily confirmation that no
+  Quiet-day confirmations are disabled by default. When enabled with
+  `TELEGRAM_QUIET_DAY_ENABLED=true`, subscribers receive a daily confirmation
+  if at least one source succeeds or returns partial results and there are no
+  pending alerts or alerts delivered that Malaysia day. The message confirms that no
   new openings or project updates were found. Migration 009 records this message
   once per Malaysia day; failed deliveries retry on the next successful refresh.
   Partial or failed sources do not block this message when other retrievals

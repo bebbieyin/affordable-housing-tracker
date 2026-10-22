@@ -1421,6 +1421,7 @@ def test_quiet_day_simulation_retry_and_daily_limit(  # noqa: PLR0913 - delivery
     if base_url is None:
         pytest.skip("Start the Telegram Postman simulation")
     monkeypatch.setattr("telegram_alerts.TELEGRAM_API", base_url)
+    monkeypatch.setenv("TELEGRAM_QUIET_DAY_ENABLED", "true")
     monkeypatch.setenv("TELEGRAM_SUBSCRIBER_BOT_TOKEN", token)
     monkeypatch.setenv("TELEGRAM_SUBSCRIBER_CHAT_ID", "test-channel")
     collections = [
@@ -1471,6 +1472,7 @@ def test_project_alerts_suppress_quiet_day_message(
     """Neither pending failures nor today's delivered alerts are a quiet day."""
     save_run(database, [])
     save_run(database, [observation()])
+    monkeypatch.setenv("TELEGRAM_QUIET_DAY_ENABLED", "true")
     monkeypatch.setenv("TELEGRAM_SUBSCRIBER_BOT_TOKEN", "fake-token")
     monkeypatch.setenv("TELEGRAM_SUBSCRIBER_CHAT_ID", "fake-channel")
     response = Mock()

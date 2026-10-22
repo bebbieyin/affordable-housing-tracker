@@ -48,6 +48,12 @@ variable "telegram_subscriber_chat_id" {
   default     = ""
 }
 
+variable "telegram_quiet_day_enabled" {
+  description = "Send subscriber confirmations when no new openings or updates are found."
+  type        = bool
+  default     = false
+}
+
 variable "telegram_logs_bot_token" {
   description = "Operator-alert bot token."
   type        = string

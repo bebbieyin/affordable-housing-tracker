@@ -115,7 +115,8 @@ def deliver_project_alerts(
     for alert_type in DAILY_HEADINGS:
         deliver_daily_digest(connection, alert_type, token, chat_id, report)
     if (
-        report is not None
+        os.environ.get("TELEGRAM_QUIET_DAY_ENABLED", "false").lower() == "true"
+        and report is not None
         and report.collections
         and any(status != "failed" for _, status, _ in report.collections)
     ):
