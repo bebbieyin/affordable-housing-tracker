@@ -1,3 +1,10 @@
+## [1.15.4](https://github.com/bebbieyin/affordable-housing-tracker/compare/v1.15.3...v1.15.4) (2026-11-17)
+
+
+### Bug Fixes
+
+* suppress repeated alerts for never-observed projects ([b9cb90a](https://github.com/bebbieyin/affordable-housing-tracker/commit/b9cb90ad286a42da99e0bdfa65e16dfed00503a4))
+
 ## [1.15.3](https://github.com/bebbieyin/affordable-housing-tracker/compare/v1.15.2...v1.15.3) (2026-10-22)
 
 
