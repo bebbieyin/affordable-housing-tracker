@@ -421,6 +421,45 @@ def test_deprecated_project_no_longer_listed_becomes_missing(
     ) == [("missing",)]
 
 
+def test_never_observed_project_stops_repeating_errors(database: Connection) -> None:
+    """Persist broken-link errors, silence repeats, and reset after recovery."""
+    error = "Project https://official.example/projects/broken: HTTPError: 404"
+    collect = Mock(
+        return_value=CollectionResult(observations=(observation(),), errors=(error,))
+    )
+    for attempt in range(5):
+        report = RunReport()
+        run_collections(database, [("official_portal", collect)], COMMIT_SHA, report)
+        expected_errors = [error]
+        if attempt == 2:  # noqa: PLR2004 - third consecutive failed run
+            expected_errors = [f"Marked deprecated after 3 failed runs — {error}"]
+        elif attempt > 2:  # noqa: PLR2004 - subsequent runs are silenced
+            expected_errors = []
+        assert report.collections == [
+            (
+                "official_portal",
+                "partial" if expected_errors else "success",
+                expected_errors,
+            )
+        ]
+    assert (
+        fetch_rows(database, "SELECT status, error FROM dbo.collection_runs")
+        == [("partial", error)] * 5
+    )
+    assert fetch_rows(database, "SELECT source_project_id FROM dbo.projects") == [
+        ("official-01",)
+    ]
+
+    collect.return_value = CollectionResult(observations=(observation(),))
+    run_collections(database, [("official_portal", collect)], COMMIT_SHA)
+    collect.return_value = CollectionResult(
+        observations=(observation(),), errors=(error,)
+    )
+    report = RunReport()
+    run_collections(database, [("official_portal", collect)], COMMIT_SHA, report)
+    assert report.collections == [("official_portal", "partial", [error])]
+
+
 def test_retrieval_failure_does_not_hide_another_source(database: Connection) -> None:
     """A failed portal leaves other schemes' successfully checked projects visible."""
     save_run(database, [observation()])

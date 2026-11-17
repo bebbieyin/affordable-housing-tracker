@@ -206,7 +206,7 @@ def persist_collection(  # noqa: PLR0913 - explicit collection metadata
 
 
 def deprecated_projects(connection: Connection, source: str) -> dict[str, bool]:
-    """Map deprecated source URLs to whether the latest run deprecated them."""
+    """Map repeatedly failing URLs to whether this is their third failed run."""
     with connection.cursor() as cursor:
         cursor.execute(
             "SELECT project.source_url, COUNT(*) FROM dbo.projects AS project "
@@ -218,7 +218,32 @@ def deprecated_projects(connection: Connection, source: str) -> dict[str, bool]:
             "GROUP BY project.source_url",
             (source,),
         )
-        return {url: runs == DEPRECATION_RUNS for url, runs in cursor.fetchall()}
+        deprecated = {url: runs == DEPRECATION_RUNS for url, runs in cursor.fetchall()}
+        # Broken links may never have produced a project row. Track their streaks
+        # using saved errors rather than inventing an observation for them.
+        cursor.execute(
+            "SELECT TOP (?) error FROM dbo.collection_runs "
+            "WHERE source = ? ORDER BY started_at DESC",
+            (DEPRECATION_RUNS + 1, source),
+        )
+        failed_urls = [
+            {
+                line.removeprefix("Project ").split(": ", 1)[0]
+                for line in (error or "").splitlines()
+                if line.startswith("Project ")
+            }
+            for (error,) in cursor.fetchall()
+        ]
+        if len(failed_urls) >= DEPRECATION_RUNS:
+            repeated = set.intersection(*failed_urls[:DEPRECATION_RUNS])
+            previous = (
+                failed_urls[DEPRECATION_RUNS]
+                if len(failed_urls) > DEPRECATION_RUNS
+                else set()
+            )
+            for url in repeated:
+                deprecated.setdefault(url, url not in previous)
+        return deprecated
 
 
 def prune_collection_runs(connection: Connection, now: datetime) -> int:
