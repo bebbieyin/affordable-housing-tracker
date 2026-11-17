@@ -121,6 +121,11 @@ The developer summary names its error once on that run, then leaves it out; the
 run row in SQL still keeps the full error text and `partial` status. Deprecated
 projects stay hidden. The next successful observation sets them back to `success`
 as the same project, and a complete run that no longer lists them sets `missing`.
+Links that have never produced a successful observation also stop repeating in
+developer alerts after three consecutive source runs with that project error.
+Their failure streak comes from saved collection errors; no project facts are
+invented. Collection logs continue recording the errors, and collectors keep
+retrying the links so they can recover.
 
 Collections publish the filtered listings even when every source fails, so
 unverified projects are hidden in the website snapshot too. Failed SQL reads or
