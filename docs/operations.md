@@ -644,11 +644,13 @@ Add these **repository variables** (IDs and names, not passwords):
 | `SQL_ADMIN_OBJECT_ID` | SQL administrator's Entra object ID |
 
 Run **Terraform deployment** manually from `main`. By default it makes a live
-plan and saves it as a private artifact (kept one day; it can contain secrets).
+plan. The saved plan holds secrets, so it is stored in the private `tfstate`
+container under `plans/`. A `terraform-plan` artifact holds only the readable
+`plan.txt` and `summary.json`, where Terraform hides sensitive values.
 Review it, then dispatch again with `apply`, that run's `plan_run_id`, and
 `confirm_revision` set to the full commit SHA. Apply checks the plan belongs to
-this workflow and commit and applies it without replanning. A new commit or
-expired artifact needs a new plan. Resource tags and `INFRA_COMMIT_SHA` record
+this workflow and commit and applies it without replanning. A new commit, or a
+plan run older than one day, needs a new plan. Resource tags and `INFRA_COMMIT_SHA` record
 the applied revision.
 
 From the terminal, use these commands with GitHub CLI installed and authenticated:
