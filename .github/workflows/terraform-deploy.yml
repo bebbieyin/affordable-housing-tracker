@@ -91,11 +91,24 @@ jobs:
           summary = {"changes": changes}
           Path("infra/summary.json").write_text(json.dumps(summary))
           '
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      # Saved plans hold sensitive values in cleartext, so keep them beside the
+      # private state instead of in workflow artifacts.
+      - name: Store the saved plan in private state storage
+        env:
+          STATE_ACCOUNT: ${{ vars.TF_STATE_STORAGE_ACCOUNT }}
+        run: |
+          az storage blob upload --auth-mode login --only-show-errors --overwrite \
+            --account-name "$STATE_ACCOUNT" --container-name tfstate \
+            --name "plans/$GITHUB_RUN_ID.tfplan" --file infra/deployment.tfplan
       - uses: actions/upload-artifact@v4
         with:
           name: terraform-plan
           path: |
-            infra/deployment.tfplan
             infra/plan.txt
             infra/summary.json
           retention-days: 1
@@ -118,6 +131,7 @@ jobs:
           python - <<'PY'
           import json
           import os
+          from datetime import UTC, datetime, timedelta
           from pathlib import Path
 
           run = json.loads(Path("/tmp/reviewed-plan-run.json").read_text())
@@ -126,16 +140,26 @@ jobs:
           assert run["path"] == ".github/workflows/terraform-deploy.yml"
           assert run["event"] == "workflow_dispatch"
           assert run["conclusion"] == "success"
+          # Keep the one-day review window the plan artifact used to enforce.
+          created = datetime.fromisoformat(run["created_at"])
+          assert datetime.now(UTC) - created < timedelta(days=1)
           PY
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: "1.15.8"
-      - uses: actions/download-artifact@v4
+      - uses: azure/login@v3
         with:
-          name: terraform-plan
-          path: infra
-          run-id: ${{ inputs.plan_run_id }}
-          github-token: ${{ github.token }}
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Fetch the reviewed plan from private state storage
+        env:
+          STATE_ACCOUNT: ${{ vars.TF_STATE_STORAGE_ACCOUNT }}
+          PLAN_RUN_ID: ${{ inputs.plan_run_id }}
+        run: |
+          az storage blob download --auth-mode login --only-show-errors \
+            --account-name "$STATE_ACCOUNT" --container-name tfstate \
+            --name "plans/$PLAN_RUN_ID.tfplan" --file infra/deployment.tfplan
       - name: Initialize Azure Storage state
         env:
           STATE_GROUP: ${{ vars.TF_STATE_RESOURCE_GROUP }}

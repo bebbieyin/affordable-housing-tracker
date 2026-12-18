@@ -71,6 +71,7 @@ variable "telegram_logs_chat_id" {
 variable "sql_operator_ipv4" {
   description = "Temporary exact administrator IPv4 for migrations; empty removes access."
   type        = string
+  sensitive   = true
   default     = ""
 
   validation {
